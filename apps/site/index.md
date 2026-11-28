@@ -9,12 +9,6 @@ hero:
     - theme: brand
       text: Get started
       link: /guide/quick-start
-    - theme: alt
-      text: Why project-os
-      link: /why
-    - theme: alt
-      text: GitHub
-      link: https://github.com/joel611/project-os
 
 features:
   - title: Questions land once
