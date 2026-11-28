@@ -10,21 +10,23 @@ So people become the link. The longer a project runs, the more it depends on who
 
 Each one below is a normal request. First the way most teams handle it, then the way project-os handles it. The [home page](/) plays all three as animations.
 
-### A client asks for a PHP upgrade estimate
+### Project managers need a developer to get answers from the code
+
+For example, a client asks how long a PHP upgrade would take. The project manager can't read the source code, so a developer has to look, often just to pass the question to a coding agent.
 
 **Old way.** The client emails. The project manager reads it and can't answer alone, so they message a developer. The developer stops what they are doing, opens the repo, and asks their coding agent for the current version and the upgrade steps. They turn that into an estimate and send it back to the project manager.
 
-**With project-os.** The email arrives in the project inbox. project-os reads it, checks the source code, and writes up findings and an estimate, which it posts in the internal project channel. No one was pinged.
+**With project-os.** The email broker forwards the client's email into project-os, with no project manager in between. The classifier checks the intent, and project-os starts the estimate right away without replying to the client. It tells the project channel that it received the email and has started. When the result is ready, it posts it to the project channel for a person to verify, then waits for the next action.
 
-### Months later: why was it built this way?
+### The reason behind a decision gets lost
 
-A project manager asks for a feature. Developers discuss solutions in the team chat and make a decision. A couple of months later the team head asks why the feature was built that way.
+A project manager asks for a feature. Developers discuss solutions in the team chat and make a decision. Three months later the team head asks why the feature was built that way.
 
-**Old way.** The team head searches the chat room for a keyword, then reads through message after message, trying other keywords, hoping to find the discussion and who made the call.
+**Old way.** Nobody can remember. The team head searches the chat room for a keyword, then reads through message after message, trying other keywords, hoping to find the discussion and who made the call.
 
 **With project-os.** project-os actively reads the project channel and digests it into memory points. When the team head asks, it reads its memory, locates the history, and answers with the reason and who decided.
 
-### A simple copy update on the marketing site
+### A one-line change takes up a developer's time
 
 **Old way.** The project manager writes a Jira ticket and assigns it to a developer. The developer checks out the latest source, asks Claude Code on their own computer to make the change, and submits a pull request. The developer gets the preview link from the pull request and sends it back to the project manager.
 
