@@ -1,8 +1,9 @@
-import type { ConnectionProvider, TicketStatus } from "@project-os/contracts";
+import type { ConnectionProvider } from "@project-os/contracts";
 import { Data, Effect } from "effect";
+import { WORKING_STATUSES } from "../../domain/index.ts";
 import { TicketRepository } from "../ports/index.ts";
 import { userTokenForTicket } from "./connections.ts";
-import { guardTicketAccess, type McpCaller } from "./personal-workers.ts";
+import { guardTokenAccess, type McpCaller } from "./personal-workers.ts";
 
 /** The proxy can't tell which ticket a call is for: none open for this worker, or several. */
 export class EgressTicketUnknown extends Data.TaggedError("EgressTicketUnknown")<{
@@ -10,21 +11,20 @@ export class EgressTicketUnknown extends Data.TaggedError("EgressTicketUnknown")
   readonly message: string;
 }> {}
 
-/** Statuses in which a worker is still working its ticket. */
-const WORKING: ReadonlyArray<TicketStatus> = ["assigned", "in_progress", "blocked"];
-
 /**
- * The ticket a proxied call acts for: the one named (only its assignee may name it), or else
- * the caller's only open ticket. A sandbox session always has exactly one.
+ * The ticket a proxied call acts for: the one named (only its assignee may name it, and only
+ * while working it), or else the caller's only open ticket. A sandbox session always has one.
  */
 const egressTicket = (caller: McpCaller, ticketId: string | undefined) =>
   Effect.gen(function* () {
     if (ticketId !== undefined) {
-      yield* guardTicketAccess(ticketId, caller);
+      yield* guardTokenAccess(ticketId, caller);
       return ticketId;
     }
     const tickets = yield* TicketRepository;
-    const mine = (yield* tickets.listByStatus(WORKING)).filter((t) => t.workerId === caller.id);
+    const mine = (yield* tickets.listByStatus(WORKING_STATUSES)).filter(
+      (t) => t.workerId === caller.id,
+    );
     if (mine.length !== 1) {
       return yield* new EgressTicketUnknown({
         workerId: caller.id,

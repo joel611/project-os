@@ -105,6 +105,17 @@ describe("credential proxy token", () => {
     expect(await run(tickets, { caller: device, ticketId: "t2" })).toBe("tok-ada");
   });
 
+  it("acts for a named ticket only while the worker is working it", async () => {
+    const tickets = [
+      ticket("t1", device.id, "blocked"),
+      ticket("t2", device.id, "completed"),
+      ticket("t3", device.id, "failed"),
+    ];
+    expect(await run(tickets, { caller: device, ticketId: "t1" })).toBe("tok-ada");
+    expect(await run(tickets, { caller: device, ticketId: "t2" })).toBe("error:WorkerUnauthorized");
+    expect(await run(tickets, { caller: device, ticketId: "t3" })).toBe("error:WorkerUnauthorized");
+  });
+
   it("refuses a named ticket assigned to another worker", async () => {
     const tickets = [ticket("t1", sandbox.id), ticket("t2", "other")];
     expect(await run(tickets, { caller: sandbox, ticketId: "t2" })).toBe(

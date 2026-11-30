@@ -11,6 +11,7 @@ import {
   getTicket,
   guardActingAs,
   guardTicketAccess,
+  guardTokenAccess,
   heartbeat,
   IdGenerator,
   KeyValueStore,
@@ -251,7 +252,7 @@ export const makeTools = (
         "run /connect, so set the ticket to blocked and stop. Never store or print the token.",
       input: C.UserTokenInput,
       output: C.UserTokenOutput,
-      guard: onTicket,
+      guard: (i) => guardTokenAccess(i.ticketId, caller),
       run: userTokenForTicket,
     }),
     define({
