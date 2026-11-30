@@ -42,7 +42,7 @@ const addSharedGithub = async (label = "Ops bot") => {
   expect(res.status, await res.clone().text()).toBe(200);
   const created = (await res.json()) as { account: { id: string }; connectUrl: string };
   const confirm = await browse(created.connectUrl);
-  expect(confirm.body).toContain(`the shared account ${label}`);
+  expect(confirm.body).toContain(`the shared account <strong>${label}</strong>`);
   expect(confirm.body).not.toContain("Discord user");
   const page = await browse(created.connectUrl, undefined, "POST");
   expect(page.url).toContain("/connect/done?provider=github");

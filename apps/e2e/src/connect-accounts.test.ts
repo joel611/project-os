@@ -200,7 +200,8 @@ describe("per-person account linking", () => {
     const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
     expect(confirm.status).toBe(200);
     expect(confirm.body).toContain("Connect your GitHub account");
-    expect(confirm.body).toContain("Discord user Ada (id u-ada)");
+    expect(confirm.body).toContain("Discord user <strong>Ada</strong> (id u-ada)");
+    expect(confirm.body).toContain("ProjectOS</header>");
     expect(confirm.body).toContain("If that is not you, stop");
   });
 
@@ -208,7 +209,7 @@ describe("per-person account linking", () => {
     const cy = { channelId: CHANNEL, userId: "u-cy", name: "u-cy" };
     const reply = await slash(cy, "connect", { provider: "google" });
     const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
-    expect(confirm.body).toContain("to Discord user with id u-cy.");
+    expect(confirm.body).toContain("to Discord user with id <strong>u-cy</strong>.");
   });
 
   it("escapes the chat name on the confirm page", async () => {

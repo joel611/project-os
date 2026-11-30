@@ -39,7 +39,7 @@ describe("connect links prove the Discord user", () => {
   it("links once the browser signs in to Discord as the link's owner", async () => {
     const link = await linkFor("github");
     const confirm = await browse(link);
-    expect(confirm.body).toContain("Discord user Ada (id u-ada)");
+    expect(confirm.body).toContain("Discord user <strong>Ada</strong> (id u-ada)");
     expect(confirm.body).toContain("sign in to Discord");
 
     const page = await browse(link, undefined, "POST");
@@ -56,8 +56,8 @@ describe("connect links prove the Discord user", () => {
     const link = await linkFor("github");
     const page = await browse(link, undefined, "POST");
     expect(page.status).toBe(403);
-    expect(page.body).toContain("Discord user Ada (id u-ada)");
-    expect(page.body).toContain("bob (id u-bob)");
+    expect(page.body).toContain("Discord user <strong>Ada</strong> (id u-ada)");
+    expect(page.body).toContain("<strong>bob</strong> (id u-bob)");
     expect(githubReached()).toBe(false);
     expect((await slash("connections")).content).toContain("haven't linked");
     expect((await browse(link, undefined, "POST")).status).toBe(410);
@@ -129,7 +129,9 @@ describe("connect links prove the Discord user", () => {
       body: JSON.stringify({ provider: "github", label: "Ops bot" }),
     });
     const { connectUrl } = (await res.json()) as { connectUrl: string };
-    expect((await browse(connectUrl)).body).toContain("the shared account Ops bot");
+    expect((await browse(connectUrl)).body).toContain(
+      "the shared account <strong>Ops bot</strong>",
+    );
     const page = await browse(connectUrl, undefined, "POST");
     expect(page.url).toContain("/connect/done?provider=github");
     expect(stack.oauth!.authorizeRequests.some((q) => q.get("client_id") === "d-client")).toBe(
