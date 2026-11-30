@@ -190,6 +190,40 @@ describe("per-person account linking", () => {
     const { link } = await connect(ada, "google");
     const again = await browse(link, undefined, "POST");
     expect(again.status).toBe(410);
+    const confirm = await browse(link);
+    expect(confirm.status).toBe(410);
+    expect(confirm.body).not.toContain("Continue");
+  });
+
+  it("names the chat identity that gets the account, and says to stop if it isn't you", async () => {
+    const reply = await slash(ada, "connect", { provider: "github" });
+    const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
+    expect(confirm.status).toBe(200);
+    expect(confirm.body).toContain("Connect your GitHub account");
+    expect(confirm.body).toContain("Discord user <strong>Ada</strong> (id u-ada)");
+    expect(confirm.body).toContain("ProjectOS</header>");
+    expect(confirm.body).toContain("If that is not you, stop");
+  });
+
+  it("names a person by id when their chat name is just the id", async () => {
+    const cy = { channelId: CHANNEL, userId: "u-cy", name: "u-cy" };
+    const reply = await slash(cy, "connect", { provider: "google" });
+    const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
+    expect(confirm.body).toContain("to Discord user with id <strong>u-cy</strong>.");
+  });
+
+  it("escapes the chat name on the confirm page", async () => {
+    const eve = { channelId: CHANNEL, userId: "u-eve", name: '<img src=x onerror="alert(1)">' };
+    const reply = await slash(eve, "connect", { provider: "github" });
+    const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
+    expect(confirm.body).not.toContain("<img");
+    expect(confirm.body).toContain("&#60;img src=x onerror=&#34;alert(1)&#34;&#62;");
+  });
+
+  it("says an unknown link has expired", async () => {
+    const confirm = await browse(`${stack.url}/connect/not-a-real-token`);
+    expect(confirm.status).toBe(410);
+    expect(confirm.body).not.toContain("Continue");
   });
 
   it("opening a connect link without pressing Continue does not use it up", async () => {

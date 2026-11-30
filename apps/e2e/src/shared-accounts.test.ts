@@ -41,6 +41,9 @@ const addSharedGithub = async (label = "Ops bot") => {
   const res = await asOperator("POST", "/shared-accounts", { provider: "github", label });
   expect(res.status, await res.clone().text()).toBe(200);
   const created = (await res.json()) as { account: { id: string }; connectUrl: string };
+  const confirm = await browse(created.connectUrl);
+  expect(confirm.body).toContain(`the shared account <strong>${label}</strong>`);
+  expect(confirm.body).not.toContain("Discord user");
   const page = await browse(created.connectUrl, undefined, "POST");
   expect(page.url).toContain("/connect/done?provider=github");
   stack.oauth!.githubId = 42;
@@ -205,6 +208,17 @@ describe("shared connector accounts", () => {
     const { mcp, ticketId } = await startTicket();
     expect((await userToken(mcp, ticketId)).isError).toBe(true);
     expect((await asOperator("DELETE", `/shared-accounts/${id}`)).status).toBe(404);
+  });
+
+  it("a removed shared account's unused connect link stops working", async () => {
+    const res = await asOperator("POST", "/shared-accounts", { provider: "github", label: "Gone" });
+    const { account, connectUrl } = (await res.json()) as {
+      account: { id: string };
+      connectUrl: string;
+    };
+    expect((await asOperator("DELETE", `/shared-accounts/${account.id}`)).status).toBe(200);
+    expect((await browse(connectUrl)).status).toBe(410);
+    expect((await browse(connectUrl, undefined, "POST")).status).toBe(410);
   });
 
   it("refuses a mismatched provider and unassigns cleanly", async () => {

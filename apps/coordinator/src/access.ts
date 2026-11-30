@@ -58,6 +58,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "GET /sign-in/google": "public",
   "GET /sign-in/done": "public",
   "GET /connect/done": "public",
+  "GET /connect/discord/callback": "token",
   "GET /connect/:token": "public",
   "POST /connect/:token": "token",
   "GET /assets/:ticketId/:attachmentId/:filename": "token",

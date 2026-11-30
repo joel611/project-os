@@ -98,6 +98,8 @@ See [Google](../connectors/google.md#set-up), [GitHub](../connectors/github.md#s
 | `GITHUB_CLIENT_SECRET`   | No       |         | Its secret                                                                                                    |
 | `CLICKUP_CLIENT_ID`      | No       |         | ClickUp app client id, for task attachments too big for Discord                                               |
 | `CLICKUP_CLIENT_SECRET`  | No       |         | Its secret                                                                                                    |
+| `DISCORD_CLIENT_ID`      | No       |         | The bot's Discord application. Set, a connect link finishes only for the Discord user who ran `/connect`      |
+| `DISCORD_CLIENT_SECRET`  | No       |         | Its secret                                                                                                    |
 
 ## Health sweep and audit log
 

@@ -47,6 +47,8 @@ export const authConfigFromEnv = (
       : googleClient;
   const github = oauthClient(env, "GITHUB");
   const clickup = oauthClient(env, "CLICKUP");
+  // Not a connector: connect links for Discord users check the browser is that Discord user.
+  const discord = oauthClient(env, "DISCORD");
   const adminEmail = nonEmpty(env, "ADMIN_EMAIL");
   const adminPassword = nonEmpty(env, "ADMIN_PASSWORD");
   if (adminEmail && !adminPassword) throw new Error("ADMIN_EMAIL is set without ADMIN_PASSWORD");
@@ -63,5 +65,6 @@ export const authConfigFromEnv = (
     ...(google && { google }),
     ...(github && { github }),
     ...(clickup && { clickup }),
+    ...(discord && { discord }),
   };
 };

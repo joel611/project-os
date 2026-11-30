@@ -74,8 +74,27 @@ PUBLIC_URL=http://localhost:8080
 How a person links an account:
 
 1. Run `/connect provider:Google` (or GitHub) in any server channel the bot can see. The reply is private.
-2. Open the one-time link (it works once, for 10 minutes) and approve on Google or GitHub.
+2. Open the one-time link (it works once, for 10 minutes). The page names the Discord user who gets the account. Press **Continue** and approve on Google or GitHub.
 3. The browser lands on "account connected". `/connections` shows what's linked, and `/disconnect` unlinks.
+
+### Check who opens a connect link
+
+A connect link links whatever account the browser approves to the Discord user who ran `/connect`. On its own, the link works for anyone who opens it, so a link sent to someone else puts their Google or GitHub access on the sender's name. The confirm page names the Discord user and says to stop if that isn't you, but a display name can be copied.
+
+Set the bot's own Discord OAuth client so the Coordinator checks the browser:
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), open the bot's application, then **OAuth2**.
+2. Add the redirect `$PUBLIC_URL/connect/discord/callback`.
+3. Copy the client id and reset or copy the client secret.
+
+```sh
+DISCORD_CLIENT_ID=...
+DISCORD_CLIENT_SECRET=...
+```
+
+With it set, **Continue** first asks the person to sign in to Discord (only the `identify` scope). The account is linked only when that Discord user is the one who ran `/connect`. Anyone else sees "This link is for someone else", and nothing is linked. Shared accounts an admin connects from the dashboard skip this step, and their page names the shared account instead.
+
+Without it, deployments keep working, and connect links stay open to whoever holds them.
 
 ## Dashboard sign-in
 
