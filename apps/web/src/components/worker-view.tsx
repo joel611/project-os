@@ -4,17 +4,10 @@ import { Link } from "@tanstack/react-router";
 import { api, ApiError, type WorkerView as Worker } from "@/api";
 import { AuditFeed } from "@/components/audit-feed";
 import { Empty, QueryError } from "@/components/states";
-import { StatusBadge, ToneDot } from "@/components/tone";
+import { TicketGroups, TicketRow } from "@/components/ticket-list";
+import { ToneDot } from "@/components/tone";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   lastSeen,
@@ -85,18 +78,26 @@ const Info = ({ worker: w, now }: { worker: Worker; now: Date }) => (
   </dl>
 );
 
-const TicketLink = ({ ticket: t, className }: { ticket: Ticket; className?: string }) => (
-  <Link
-    to="/projects/$projectId/tickets/$ticketId"
-    params={{ projectId: t.projectId, ticketId: t.id }}
-    className={className}
-  >
-    {t.title}
-  </Link>
-);
+const ticketRows = (tickets: ReadonlyArray<Ticket>) =>
+  tickets.map((t) => (
+    <TicketRow
+      key={t.id}
+      ticket={t}
+      meta={[]}
+      link={({ className, children }) => (
+        <Link
+          to="/projects/$projectId/tickets/$ticketId"
+          params={{ projectId: t.projectId, ticketId: t.id }}
+          className={className}
+        >
+          {children}
+        </Link>
+      )}
+    />
+  ));
 
 /** What the worker is on right now: its live tickets, or a note that it is idle. */
-const Current = ({ tickets, now }: { tickets: ReadonlyArray<Ticket>; now: Date }) => (
+const Current = ({ tickets }: { tickets: ReadonlyArray<Ticket> }) => (
   <section className="flex flex-col gap-3">
     <h2 className="text-sm font-semibold">Current work</h2>
     {tickets.length === 0 ? (
@@ -104,30 +105,12 @@ const Current = ({ tickets, now }: { tickets: ReadonlyArray<Ticket>; now: Date }
         Idle. No ticket is assigned to this worker right now.
       </p>
     ) : (
-      <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
-        {tickets.map((t) => (
-          <li key={t.id} className="relative flex flex-col gap-1.5 px-4 py-3.5 sm:px-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <StatusBadge status={t.status} />
-              <span className="ml-auto tabular-nums">
-                active {relativeTime(t.lastActivityAt, now)}
-              </span>
-            </div>
-            <TicketLink
-              ticket={t}
-              className="font-medium outline-none after:absolute after:inset-0 hover:underline focus-visible:underline"
-            />
-            {t.inputSummary !== t.title && (
-              <p className="truncate text-[13px] text-muted-foreground">{t.inputSummary}</p>
-            )}
-          </li>
-        ))}
-      </ul>
+      <TicketGroups groups={[{ label: "Active", rows: ticketRows(tickets) }]} />
     )}
   </section>
 );
 
-const Tickets = ({ tickets, now }: { tickets: ReadonlyArray<Ticket>; now: Date }) => {
+const Tickets = ({ tickets }: { tickets: ReadonlyArray<Ticket> }) => {
   if (tickets.length === 0)
     return (
       <Empty
@@ -135,44 +118,7 @@ const Tickets = ({ tickets, now }: { tickets: ReadonlyArray<Ticket>; now: Date }
         hint="Tickets the Coordinator assigns to this worker show up here."
       />
     );
-  return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-card">
-      <Table>
-        <TableHeader className="bg-muted/60">
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="hidden w-40 pl-6 text-xs text-muted-foreground sm:table-cell">
-              Status
-            </TableHead>
-            <TableHead className="pl-4 text-xs text-muted-foreground sm:pl-2">Ticket</TableHead>
-            <TableHead className="w-20 pr-4 text-right text-xs text-muted-foreground sm:w-28 sm:pr-6">
-              Activity
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {tickets.map((t) => (
-            <TableRow key={t.id} className="relative cursor-pointer focus-within:bg-muted/50">
-              <TableCell className="hidden w-40 py-3.5 pl-6 sm:table-cell">
-                <StatusBadge status={t.status} />
-              </TableCell>
-              <TableCell className="w-full max-w-0 py-3.5 pl-4 sm:pl-2">
-                <div className="mb-1.5 sm:hidden">
-                  <StatusBadge status={t.status} />
-                </div>
-                <TicketLink
-                  ticket={t}
-                  className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
-                />
-              </TableCell>
-              <TableCell className="w-20 pr-4 text-right text-[13px] text-muted-foreground tabular-nums sm:w-28 sm:pr-6">
-                {relativeTime(t.lastActivityAt, now)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
+  return <TicketGroups groups={[{ label: "All tickets", rows: ticketRows(tickets) }]} />;
 };
 
 /** One worker: who and what it is, whether it is alive, what it is working on, and its log. */
@@ -209,7 +155,7 @@ export const WorkerDetailView = ({ workerId }: { workerId: string }) => {
     <div className="flex flex-col gap-8">
       <Header worker={worker} now={now} />
       <Info worker={worker} now={now} />
-      <Current tickets={active} now={now} />
+      <Current tickets={active} />
       <Tabs defaultValue="tickets">
         <TabsList variant="line">
           <TabsTrigger value="tickets">
@@ -218,7 +164,7 @@ export const WorkerDetailView = ({ workerId }: { workerId: string }) => {
           <TabsTrigger value="audit">Audit</TabsTrigger>
         </TabsList>
         <TabsContent value="tickets" className="pt-4">
-          <Tickets tickets={byNewest} now={now} />
+          <Tickets tickets={byNewest} />
         </TabsContent>
         <TabsContent value="audit" className="pt-4">
           <AuditFeed workerId={workerId} />
