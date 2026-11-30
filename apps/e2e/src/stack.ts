@@ -210,6 +210,11 @@ export const startStack = async (options: {
    * stand-in dashboard (`webUrl`).
    */
   readonly connections?: boolean;
+  /**
+   * A Discord OAuth client on the fake server (DISCORD_CLIENT_ID): a connect link for a Discord
+   * user then completes only in a browser signed in to Discord as them. Needs `connections`.
+   */
+  readonly discordOAuth?: boolean;
   /** ADMIN_EMAILS: who besides the seeded operator may use the dashboard. */
   readonly allowedEmails?: ReadonlyArray<string>;
   /** GOOGLE_ALLOWED_DOMAINS: the only Workspace domains Google sign-in takes. */
@@ -386,6 +391,7 @@ export const startStack = async (options: {
         ...oauthClient("GITHUB", "h"),
         ...oauthClient("CLICKUP", "c"),
       }),
+      ...(options.discordOAuth && oauthClient("DISCORD", "d")),
       ...(options.email && { EMAIL_DIGEST: "true" }),
       ...(options.credentialProxy && { SANDBOX_CREDENTIAL_PROXY: "true" }),
       SKILLS_GITHUB_TOKEN: options.githubSkills?.token,
@@ -418,6 +424,9 @@ export const startStack = async (options: {
         ...(settings.github && { github: { ...settings.github, ...oauth!.endpoints("github") } }),
         ...(settings.clickup && {
           clickup: { ...settings.clickup, ...oauth!.endpoints("clickup") },
+        }),
+        ...(settings.discord && {
+          discord: { ...settings.discord, ...oauth!.endpoints("discord") },
         }),
       }),
       ...((options.githubFetch ?? options.githubSkills?.fetch) && {

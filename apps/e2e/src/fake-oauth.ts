@@ -1,10 +1,10 @@
-// A fake OAuth 2.0 provider on localhost, standing in for Google, GitHub and ClickUp in the
-// integration stack. It approves every authorize request at once and hands out numbered
+// A fake OAuth 2.0 provider on localhost, standing in for Google, GitHub, ClickUp and Discord in
+// the integration stack. It approves every authorize request at once and hands out numbered
 // tokens, so tests can see which token a Worker got and when a refresh happened.
 
 export interface FakeOAuth {
   readonly url: string;
-  /** Endpoints for one provider id (`google`, `github` or `clickup`). */
+  /** Endpoints for one provider id (`google`, `github`, `clickup` or `discord`). */
   readonly endpoints: (provider: string) => {
     authorizationUrl: string;
     tokenUrl: string;
@@ -36,6 +36,11 @@ export interface FakeOAuth {
   githubLogin: string;
   /** The GitHub account's public email; null when it keeps it private. */
   githubEmail: string | null;
+  /** The Discord user the browser is signed in to Discord as. */
+  discordId: string;
+  discordUsername: string;
+  /** The person presses Cancel on Discord's authorize page. */
+  discordDenied: boolean;
   readonly stop: () => void;
 }
 
@@ -54,9 +59,21 @@ export const startFakeOAuth = (): FakeOAuth => {
       if (action === "authorize") {
         authorizeRequests.push(url.searchParams);
         const back = new URL(url.searchParams.get("redirect_uri")!);
-        back.searchParams.set("code", `code-${provider}`);
+        if (provider === "discord" && fake.discordDenied) {
+          back.searchParams.set("error", "access_denied");
+        } else {
+          back.searchParams.set("code", `code-${provider}`);
+        }
         back.searchParams.set("state", url.searchParams.get("state")!);
         return Response.redirect(back.toString(), 302);
+      }
+      // Discord takes the client's credentials as HTTP Basic auth.
+      if (
+        action === "token" &&
+        provider === "discord" &&
+        !req.headers.get("authorization")?.startsWith("Basic ")
+      ) {
+        return Response.json({ error: "invalid_client" }, { status: 401 });
       }
       if (action === "token" && req.method === "POST") {
         // ClickUp exchanges the code with a JSON body and has no grant_type; the rest post a form.
@@ -91,6 +108,9 @@ export const startFakeOAuth = (): FakeOAuth => {
       if (fake.malformedUserInfo === "missing") return Response.json({});
       if (provider === "clickup") {
         return Response.json({ user: { id: 7, username: "ada-cu", email: "ada@example.com" } });
+      }
+      if (provider === "discord") {
+        return Response.json({ id: fake.discordId, username: fake.discordUsername });
       }
       return provider === "github"
         ? Response.json({
@@ -129,6 +149,9 @@ export const startFakeOAuth = (): FakeOAuth => {
     githubId: 42,
     githubLogin: "ada-gh",
     githubEmail: null,
+    discordId: "u-ada",
+    discordUsername: "ada",
+    discordDenied: false,
     stop: () => server.stop(true),
   };
   return fake;
