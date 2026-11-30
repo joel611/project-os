@@ -169,7 +169,7 @@ export const makeTools = (
     }),
     define({
       name: "ticket_append_event",
-      description: "Append an event (status_update, comment, result, error, ...) to a ticket.",
+      description: "Append an event (status_update, comment, result or error) to a ticket.",
       input: C.TicketAppendEventInput,
       output: C.TicketAppendEventOutput,
       guard: onTicket,
