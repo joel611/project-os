@@ -204,6 +204,13 @@ describe("per-person account linking", () => {
     expect(confirm.body).toContain("If that is not you, stop");
   });
 
+  it("names a person by id when their chat name is just the id", async () => {
+    const cy = { channelId: CHANNEL, userId: "u-cy", name: "u-cy" };
+    const reply = await slash(cy, "connect", { provider: "google" });
+    const confirm = await browse(/(http:\/\/\S+\/connect\/\S+)/.exec(reply.content)![1]!);
+    expect(confirm.body).toContain("to Discord user with id u-cy.");
+  });
+
   it("escapes the chat name on the confirm page", async () => {
     const eve = { channelId: CHANNEL, userId: "u-eve", name: '<img src=x onerror="alert(1)">' };
     const reply = await slash(eve, "connect", { provider: "github" });

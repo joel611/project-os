@@ -210,6 +210,17 @@ describe("shared connector accounts", () => {
     expect((await asOperator("DELETE", `/shared-accounts/${id}`)).status).toBe(404);
   });
 
+  it("a removed shared account's unused connect link stops working", async () => {
+    const res = await asOperator("POST", "/shared-accounts", { provider: "github", label: "Gone" });
+    const { account, connectUrl } = (await res.json()) as {
+      account: { id: string };
+      connectUrl: string;
+    };
+    expect((await asOperator("DELETE", `/shared-accounts/${account.id}`)).status).toBe(200);
+    expect((await browse(connectUrl)).status).toBe(410);
+    expect((await browse(connectUrl, undefined, "POST")).status).toBe(410);
+  });
+
   it("refuses a mismatched provider and unassigns cleanly", async () => {
     const id = await addSharedGithub();
     const wrong = await asOperator("POST", "/shared-accounts/assignments", {

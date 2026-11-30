@@ -10,7 +10,6 @@ import {
 } from "@project-os/core";
 import { Effect, Layer } from "effect";
 import type { BetterAuth, ProviderEndpoints } from "./auth.ts";
-import { isSharedAccountEmail } from "./shared-accounts.ts";
 
 export interface ConnectionsConfig {
   /** Public URL of the Coordinator: the browser opens connect links and OAuth callbacks here. */
@@ -344,13 +343,13 @@ export const makeConnections = (auth: BetterAuth, config: ConnectionsConfig) => 
     return linkIn(await ctx.internalAdapter.consumeVerificationValue(identifier));
   };
 
+  /** Links are made only for channel identities and shared accounts; undefined once deleted. */
   const ownerOf = async (userId: string): Promise<LinkOwner | undefined> => {
     const ctx = await context();
     const user = await ctx.internalAdapter.findUserById(userId);
     if (!user) return undefined;
     const person = personFromIdentityEmail(user.email, user.name);
-    if (person) return { kind: "person", person };
-    return isSharedAccountEmail(user.email) ? { kind: "shared", label: user.name } : undefined;
+    return person ? { kind: "person", person } : { kind: "shared", label: user.name };
   };
 
   const { discord } = config;
@@ -449,11 +448,10 @@ export const makeConnections = (auth: BetterAuth, config: ConnectionsConfig) => 
     });
     if (!me.ok) throw new Error(`Discord user lookup failed (${me.status})`);
     const user = (await me.json()) as { id?: unknown; username?: unknown };
-    if (typeof user.id !== "string") throw new Error("Discord did not say who signed in");
-    return {
-      id: user.id,
-      username: typeof user.username === "string" ? user.username : user.id,
-    };
+    if (typeof user.id !== "string" || typeof user.username !== "string") {
+      throw new Error("Discord did not say who signed in");
+    }
+    return { id: user.id, username: user.username };
   };
 
   /**

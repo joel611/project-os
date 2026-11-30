@@ -5,7 +5,7 @@ import {
   type LinkInfo,
   type LinkStart,
 } from "@project-os/auth";
-import type { Person } from "@project-os/core";
+import { type Person, PROVIDER_LABELS } from "@project-os/core";
 import { Elysia } from "elysia";
 
 export interface ConnectDeps {
@@ -54,7 +54,7 @@ const expired = () =>
   ]);
 
 const confirmText = ({ provider, owner, discordCheck }: LinkInfo) => {
-  const label = LABELS[provider] ?? provider;
+  const label = PROVIDER_LABELS[provider];
   if (owner.kind === "shared") {
     return [
       `This links a ${label} account to the shared account ${owner.label}, which an admin set up on the dashboard.`,
@@ -131,7 +131,7 @@ export const connectRoutes = ({ describeLink, startLink, finishDiscordCheck }: C
     .get("/connect/:token", async ({ params }) => {
       const link = await describeLink(params.token);
       if (!link) return expired();
-      const label = LABELS[link.provider] ?? link.provider;
+      const label = PROVIDER_LABELS[link.provider];
       return page(
         200,
         link.owner.kind === "shared"

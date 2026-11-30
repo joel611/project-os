@@ -76,6 +76,33 @@ describe("connect links prove the Discord user", () => {
     expect((await slash("connections")).content).toContain("haven't linked");
   });
 
+  it("takes Discord's answer once: a replayed redirect links nothing more", async () => {
+    const link = await linkFor("github");
+    const post = await fetch(link, { method: "POST", redirect: "manual" });
+    const cookie = post.headers.getSetCookie()[0]!.split(";")[0]!;
+    const back = await fetch(post.headers.get("location")!, { redirect: "manual" });
+    const callback = back.headers.get("location")!;
+    const first = await fetch(callback, { headers: { cookie }, redirect: "manual" });
+    expect(first.status).toBe(303);
+    const again = await fetch(callback, { headers: { cookie }, redirect: "manual" });
+    expect(again.status).toBe(410);
+  });
+
+  it("links nothing when Discord refuses the code exchange", async () => {
+    stack.oauth!.discordCredentials = "d-client:rotated-secret";
+    const page = await browse(await linkFor("github"), undefined, "POST");
+    expect(page.status).toBe(502);
+    expect(page.body).toContain("Nothing was linked");
+    expect(githubReached()).toBe(false);
+  });
+
+  it("links nothing when Discord's answer names no user", async () => {
+    stack.oauth!.malformedUserInfo = "missing";
+    const page = await browse(await linkFor("github"), undefined, "POST");
+    expect(page.status).toBe(502);
+    expect(githubReached()).toBe(false);
+  });
+
   it("links nothing when the person cancels on Discord", async () => {
     stack.oauth!.discordDenied = true;
     const page = await browse(await linkFor("github"), undefined, "POST");

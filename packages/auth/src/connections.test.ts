@@ -87,4 +87,24 @@ describe("makeConnections", () => {
     expect(second).not.toBe(first);
     expect(await Effect.runPromise(service.list(nameless))).toEqual([]);
   });
+
+  it("keeps the Discord sign-in's state cookie off plain HTTP on an HTTPS deployment", async () => {
+    const db = drizzle({ client: new Database(":memory:") });
+    migrate(db, { migrationsFolder });
+    const connections = authOf({
+      db,
+      baseURL: "https://coordinator.example",
+      secret: "unit-test-secret-unit-test-secret",
+      github: client,
+      discord: client,
+    }).connections!;
+    const link = await Effect.runPromise(connections.service.connectUrl(nameless, "github"));
+    const start = await connections.startLink(link.slice(link.lastIndexOf("/") + 1));
+    expect(start?.redirect).toMatch(/^https:\/\/discord\.com\/oauth2\/authorize\?/);
+    expect(start?.setCookies).toEqual([
+      expect.stringMatching(
+        /^connect_discord_state=[\w-]+; Path=\/connect\/discord\/callback; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/,
+      ),
+    ]);
+  });
 });

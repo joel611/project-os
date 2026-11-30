@@ -41,6 +41,8 @@ export interface FakeOAuth {
   discordUsername: string;
   /** The person presses Cancel on Discord's authorize page. */
   discordDenied: boolean;
+  /** The `client_id:client_secret` Discord's token endpoint accepts as HTTP Basic auth. */
+  discordCredentials: string;
   readonly stop: () => void;
 }
 
@@ -71,7 +73,7 @@ export const startFakeOAuth = (): FakeOAuth => {
       if (
         action === "token" &&
         provider === "discord" &&
-        !req.headers.get("authorization")?.startsWith("Basic ")
+        req.headers.get("authorization") !== `Basic ${btoa(fake.discordCredentials)}`
       ) {
         return Response.json({ error: "invalid_client" }, { status: 401 });
       }
@@ -152,6 +154,7 @@ export const startFakeOAuth = (): FakeOAuth => {
     discordId: "u-ada",
     discordUsername: "ada",
     discordDenied: false,
+    discordCredentials: "d-client:d-secret",
     stop: () => server.stop(true),
   };
   return fake;
