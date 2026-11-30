@@ -32,7 +32,6 @@ import {
   hasAttachments,
   newestFirst,
   relativeTime,
-  STATUS,
   workerName,
 } from "@/model";
 import { ticketDetailInterval } from "@/polling";
@@ -56,12 +55,6 @@ const Main = ({ ticket, events }: TicketDetail) => {
   const now = useNow();
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      {ticket.inputSummary !== ticket.title && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold">Request</h2>
-          <p className="text-sm leading-relaxed whitespace-pre-wrap">{ticket.inputSummary}</p>
-        </section>
-      )}
       {ticket.error && (
         <p className="rounded-lg bg-tone-danger-bg p-4 text-sm text-tone-danger">{ticket.error}</p>
       )}
@@ -73,6 +66,12 @@ const Main = ({ ticket, events }: TicketDetail) => {
               ? ticket.result
               : JSON.stringify(ticket.result, null, 2)}
           </pre>
+        </section>
+      )}
+      {ticket.inputSummary !== ticket.title && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold">Request</h2>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap">{ticket.inputSummary}</p>
         </section>
       )}
       {hasAttachments(events) && <TicketFiles ticketId={ticket.id} />}
@@ -179,8 +178,8 @@ const AssignDialog = ({ ticket, onClose }: { ticket: Ticket; onClose: () => void
   );
 };
 
-const Details = ({ ticket, taskType }: Pick<TicketDetail, "ticket" | "taskType">) => {
-  const now = useNow();
+/** Operator actions live in the header so they sit next to the status they change. */
+const TicketActions = ({ ticket }: { ticket: Ticket }) => {
   const operator = useCan("ticket", "update");
   const [assigning, setAssigning] = useState(false);
   const qc = useQueryClient();
@@ -192,52 +191,62 @@ const Details = ({ ticket, taskType }: Pick<TicketDetail, "ticket" | "taskType">
         qc.invalidateQueries({ queryKey: ["ticket-runs", ticket.id] }),
       ]),
   });
+  const stopped = ticket.status === "stopped";
+  const assignable = ASSIGNABLE_STATUSES.includes(ticket.status);
   return (
-    <aside className="h-fit rounded-xl border bg-card p-5 shadow-card lg:sticky lg:top-0">
-      <h2 className="pb-4 text-sm font-semibold">Details</h2>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-1">
-        <Field label="Status">
-          {STATUS[ticket.status].label}
-          {ticket.status === "stopped" && (
-            <div className="mt-2 flex flex-col items-start gap-2">
-              <p className="text-xs text-muted-foreground">
-                Waiting for an admin to continue or for a Discord follow-up.
-              </p>
-              {operator && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={resume.isPending}
-                  onClick={() => resume.mutate()}
-                >
-                  {resume.isPending ? "Continuing…" : "Continue ticket"}
-                </Button>
-              )}
-              {resume.error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {describeError(resume.error)}
-                </p>
-              )}
-            </div>
+    <div className="flex flex-col gap-2">
+      {operator && (stopped || assignable) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {stopped && (
+            <Button size="sm" disabled={resume.isPending} onClick={() => resume.mutate()}>
+              {resume.isPending ? "Continuing…" : "Continue ticket"}
+            </Button>
           )}
-        </Field>
+          {assignable && (
+            <Button size="sm" variant="outline" onClick={() => setAssigning(true)}>
+              {ticket.workerId === null ? "Assign" : "Reassign"}
+            </Button>
+          )}
+        </div>
+      )}
+      {stopped && (
+        <p className="text-xs text-muted-foreground">
+          Waiting for an admin to continue or for a Discord follow-up.
+        </p>
+      )}
+      {resume.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {describeError(resume.error)}
+        </p>
+      )}
+      {assigning && <AssignDialog ticket={ticket} onClose={() => setAssigning(false)} />}
+    </div>
+  );
+};
+
+const Details = ({ ticket, taskType }: Pick<TicketDetail, "ticket" | "taskType">) => {
+  const now = useNow();
+  const times: [string, string | null][] = [
+    ["Created", ticket.createdAt],
+    ["Started", ticket.startedAt],
+    ["Last activity", ticket.lastActivityAt],
+    ["Completed", ticket.completedAt],
+  ];
+  return (
+    <aside className="h-fit rounded-xl border bg-card p-4 shadow-card lg:sticky lg:top-0">
+      <h2 className="pb-3 text-sm font-semibold">Details</h2>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1">
+        <Field label="Worker">{ticket.workerId ?? "—"}</Field>
         <Field label="Intent">{ticket.intent}</Field>
         <Field label="Task type">{taskType?.name ?? "—"}</Field>
-        <Field label="Worker">
-          <span className="flex flex-wrap items-center gap-2">
-            {ticket.workerId ?? "—"}
-            {operator && ASSIGNABLE_STATUSES.includes(ticket.status) && (
-              <Button size="xs" variant="outline" onClick={() => setAssigning(true)}>
-                {ticket.workerId === null ? "Assign" : "Reassign"}
-              </Button>
-            )}
-          </span>
-        </Field>
-        {assigning && <AssignDialog ticket={ticket} onClose={() => setAssigning(false)} />}
-        <Field label="Created">{when(ticket.createdAt, now)}</Field>
-        <Field label="Started">{when(ticket.startedAt, now)}</Field>
-        <Field label="Last activity">{when(ticket.lastActivityAt, now)}</Field>
-        <Field label="Completed">{when(ticket.completedAt, now)}</Field>
+      </dl>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t pt-3 text-xs">
+        {times.map(([label, iso]) => (
+          <div key={label} className="col-span-2 grid grid-cols-subgrid">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-right tabular-nums">{when(iso, now) ?? "—"}</dd>
+          </div>
+        ))}
       </dl>
     </aside>
   );
@@ -288,6 +297,7 @@ export const TicketPage = ({ ticketId, back }: { ticketId: string; back: TicketB
             <h1 className="max-w-3xl text-[28px] leading-tight font-semibold tracking-tight">
               {detail.data.ticket.title}
             </h1>
+            <TicketActions ticket={detail.data.ticket} />
           </>
         ) : (
           <h1 className="sr-only">Ticket</h1>
@@ -299,7 +309,7 @@ export const TicketPage = ({ ticketId, back }: { ticketId: string; back: TicketB
       ) : detail.isError ? (
         <QueryError error={detail.error} />
       ) : (
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="order-2 min-w-0 lg:order-1">
             <Main {...detail.data} />
           </div>
