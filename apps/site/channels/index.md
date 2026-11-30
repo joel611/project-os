@@ -5,6 +5,6 @@ An inbound channel is where information reaches project-os. Your team keeps work
 | Channel               | Ask questions | Gets answers | Adds to Project Memory |
 | --------------------- | ------------- | ------------ | ---------------------- |
 | [Discord](discord.md) | Yes           | Yes          | Yes                    |
-| [Email](email.md)     | No            | No           | Yes                    |
+| [Email](email.md)     | Opt-in tasks  | No           | Yes                    |
 
 What project-os keeps from a channel belongs to one project.

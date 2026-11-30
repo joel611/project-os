@@ -1333,12 +1333,19 @@ describe("EmailRepository", () => {
       Effect.gen(function* () {
         const repo = yield* EmailRepository;
         const none = yield* repo.mailbox(ada);
-        const base = { label: null, cursor: null, lastSyncAt: null, needsReconnect: false };
+        const base = {
+          createTasks: false,
+          label: null,
+          cursor: null,
+          lastSyncAt: null,
+          needsReconnect: false,
+        };
         yield* repo.saveMailbox({ owner: ada, enabled: true, ...base });
         yield* repo.saveMailbox({ owner: bob, enabled: false, ...base });
         yield* repo.saveMailbox({
           owner: ada,
           enabled: true,
+          createTasks: true,
           label: "Label_1",
           cursor: "h9",
           lastSyncAt: T1,
@@ -1355,6 +1362,7 @@ describe("EmailRepository", () => {
     expect(out.ada).toEqual({
       owner: ada,
       enabled: true,
+      createTasks: true,
       label: "Label_1",
       cursor: "h9",
       lastSyncAt: T1,

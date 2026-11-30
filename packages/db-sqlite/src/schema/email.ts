@@ -19,6 +19,8 @@ export const emailMailboxes = sqliteTable(
     label: text("label"),
     cursor: text("cursor"),
     lastSyncAt: text("last_sync_at"),
+    /** Opted in: a filed email that asks for work opens a Ticket. */
+    createTasks: integer("create_tasks", { mode: "boolean" }).notNull().default(false),
     needsReconnect: integer("needs_reconnect", { mode: "boolean" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.ownerChannelType, t.ownerId] })],

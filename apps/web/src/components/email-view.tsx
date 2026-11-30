@@ -108,8 +108,8 @@ const Mailbox = () => {
   // What the person picked in the list, not yet saved; until then, what is saved.
   const [picked, setPicked] = useState<string | null>(null);
   const toggle = useMutation({
-    mutationFn: (input: { enabled: boolean; label?: string }) =>
-      api.setEmailEnabled(input.enabled, input.label),
+    mutationFn: (input: { enabled: boolean; label?: string; createTasks?: boolean }) =>
+      api.setEmailEnabled(input.enabled, input.label, input.createTasks),
     onSuccess: (data) => {
       setPicked(null);
       qc.setQueryData(QUERY_KEY, data);
@@ -198,6 +198,26 @@ const Mailbox = () => {
             </span>
           )}
         </div>
+        {enabled && !needsLabel && (
+          <label className="flex items-start gap-2 border-t pt-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-primary"
+              checked={mail.data.createTasks}
+              disabled={toggle.isPending}
+              onChange={(e) => toggle.mutate({ enabled: true, createTasks: e.target.checked })}
+            />
+            <span>
+              Create tasks from my emails
+              <span className="block text-muted-foreground">
+                When an email filed to a project asks for work, a task starts with your access. The
+                project's Discord channel is told the subject and sender name, and the task gets its
+                own thread, where results are posted for everyone there to see. Anyone can email
+                you, so check results before acting on them.
+              </span>
+            </span>
+          </label>
+        )}
       </div>
       {toggle.isError && <QueryError error={toggle.error} />}
       {enabled && needsReconnect && (

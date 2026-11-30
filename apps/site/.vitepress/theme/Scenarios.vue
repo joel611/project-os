@@ -18,7 +18,8 @@ const scenarios: Scenario[] = [
     title: "Project managers need a developer to get answers from the code",
     situation:
       "Example: a client asks how long a PHP upgrade would take. The project manager can't read the source code, so a developer has to stop and look, often just to pass the question to a coding agent.",
-    prerequisite: "The project manager has connected their email to ProjectOS.",
+    prerequisite:
+      "The project manager has connected their email to ProjectOS and turned on tasks from email.",
     oldWay: [
       {
         from: "Client",

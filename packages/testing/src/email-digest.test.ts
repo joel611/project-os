@@ -425,6 +425,7 @@ describe("the label a mailbox reads", () => {
         yield* repo.saveMailbox({
           owner: ada,
           enabled: true,
+          createTasks: false,
           label: null,
           cursor: "old",
           lastSyncAt: null,
@@ -478,6 +479,7 @@ describe("getMyEmail", () => {
       label: null,
       needsReconnect: false,
       lastSyncAt: null,
+      createTasks: false,
       projects: [
         { id: "p1", name: "Acme" },
         { id: "p2", name: "Globex" },

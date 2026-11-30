@@ -302,7 +302,7 @@ export const httpRoutes = ({
       return reply(
         set,
         toResult(
-          setMailboxEnabled(person, parsed.enabled, parsed.label).pipe(
+          setMailboxEnabled(person, parsed.enabled, parsed.label, parsed.createTasks).pipe(
             Effect.andThen(getMyEmail(person, emailDigest)),
           ),
         ),
@@ -327,7 +327,7 @@ export const httpRoutes = ({
           error: !person ? "No mailbox for this account" : "projectId is a project id or null",
         };
       }
-      return reply(set, toResult(assignEmail(person, params.id, parsed.projectId)));
+      return reply(set, toResult(assignEmail(person, params.id, parsed.projectId, inbound)));
     })
     .get("/members", async ({ set }) => {
       if (!members) {

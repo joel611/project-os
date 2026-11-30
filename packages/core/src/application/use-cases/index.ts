@@ -33,3 +33,4 @@ export * from "./secrets.ts";
 export * from "./my-tickets.ts";
 export * from "./email-digest.ts";
 export * from "./email-redact.ts";
+export * from "./email-task.ts";

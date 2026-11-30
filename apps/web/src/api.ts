@@ -181,10 +181,14 @@ export const makeApi = (
     myTickets: () => get("/me/tickets", MyTickets),
     myEmail: () => get("/me/email", MyEmail),
     myEmailLabels: () => get("/me/email/labels", EmailLabels),
-    setEmailEnabled: (enabled: boolean, label?: string) =>
+    setEmailEnabled: (enabled: boolean, label?: string, createTasks?: boolean) =>
       send("/me/email/enabled", MyEmail, {
         method: "POST",
-        json: { enabled, ...(label && { label }) },
+        json: {
+          enabled,
+          ...(label && { label }),
+          ...(createTasks !== undefined && { createTasks }),
+        },
       }),
     assignEmail: (emailId: string, projectId: string | null) =>
       send(`/me/email/${id(emailId)}/assign`, Schema.Struct({ saved: Schema.Number }), {

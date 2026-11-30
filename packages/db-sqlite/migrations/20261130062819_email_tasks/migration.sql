@@ -1,0 +1,1 @@
+ALTER TABLE `email_mailboxes` ADD `create_tasks` integer DEFAULT false NOT NULL;
