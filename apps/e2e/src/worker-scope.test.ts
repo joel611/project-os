@@ -113,6 +113,9 @@ describe("worker scope", () => {
     expect(await call(stranger, "project_memory_write", note(p1))).toEqual(refused);
     expect(await call(stranger, "project_sources_list", { projectId: p1 })).toEqual(refused);
     expect(await call(stranger, "ticket_get_prompt", { promptId: prompt.id })).toEqual(refused);
+    expect(await call(stranger, "ticket_get_prompt", { promptId: "no-such-prompt" })).toEqual({
+      failed: "PromptNotFound",
+    });
 
     // The worker on p1 has nothing in p2.
     expect(await call(box.mcp, "project_memory_read", { projectId: p2 })).toEqual(refused);

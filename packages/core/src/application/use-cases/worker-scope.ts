@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import { ACTIVE_STATUSES, WorkerUnauthorized } from "../../domain/index.ts";
 import { TicketRepository } from "../ports/index.ts";
 import { guardTicketAccess, type McpCaller } from "./personal-workers.ts";
@@ -34,14 +34,12 @@ export const guardProjectAccess = (
 /** MCP guard for `ticket_get_prompt`: a prompt asked on a ticket, read only by who reaches it. */
 export const guardPromptAccess = (promptId: string, caller: Pick<McpCaller, "id">) =>
   Effect.gen(function* () {
-    const prompt = yield* getPrompt({ promptId }).pipe(Effect.option);
-    // A missing prompt is the tool's own error to report.
-    if (Option.isNone(prompt)) return;
-    if (prompt.value.ticketId === null) {
+    const prompt = yield* getPrompt({ promptId });
+    if (prompt.ticketId === null) {
       return yield* new WorkerUnauthorized({
         workerId: caller.id,
         message: "This question wasn't asked on a ticket.",
       });
     }
-    yield* guardTicketAccess(prompt.value.ticketId, caller);
+    yield* guardTicketAccess(prompt.ticketId, caller);
   });
