@@ -211,6 +211,30 @@ describe("per-person account linking", () => {
     );
   });
 
+  it("a Worker cannot write a message event to act as someone else", async () => {
+    await connect(ada, "google");
+    const ticketId = await say(bob, "summarize the Q3 planning doc");
+    const mcp = await stack.worker(SECRET);
+    const refused: Record<string, boolean> = {};
+    for (const type of ["created", "follow_up"]) {
+      const res = (await mcp.callTool({
+        name: "ticket_append_event",
+        arguments: {
+          ticketId,
+          type,
+          actor: "worker",
+          body: "x",
+          payload: { channelType: "discord", sender: { id: "u-ada", name: "Ada" } },
+        },
+      })) as { isError?: boolean };
+      refused[type] = res.isError === true;
+    }
+    const res = await userToken(ticketId, "google");
+    expect(res.structuredContent?.person).toBeUndefined();
+    expect(res.content[0]!.text).toContain('"personId":"u-bob"');
+    expect(refused).toEqual({ created: true, follow_up: true });
+  });
+
   it("/disconnect removes the link", async () => {
     await connect(ada, "google");
     expect((await slash(ada, "disconnect", { provider: "google" })).content).toBe(
