@@ -7,7 +7,6 @@ import {
   ConnectionProvider,
   MemoryEntryType,
   ProjectSourceType,
-  TicketEventType,
   WorkerType,
 } from "./enums.ts";
 import { TicketStatus } from "./ticket-status.ts";
@@ -72,7 +71,11 @@ export const TicketAttachFileOutput = Schema.Struct({
 
 export const TicketAppendEventInput = Schema.Struct({
   ticketId: Id,
-  type: TicketEventType,
+  /**
+   * A Worker's own entries. The other types are the Coordinator's: the sender on a `created` or
+   * `follow_up` event is the person `user_token` acts for.
+   */
+  type: Schema.Literals(["status_update", "comment", "result", "error"]),
   actor: Actor,
   actorId: Schema.optionalKey(Schema.String),
   body: Schema.String,

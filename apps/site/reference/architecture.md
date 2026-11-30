@@ -308,7 +308,7 @@ Workers talk to Project Memory and Tickets **only** through MCP tools. No direct
 - `ticket_get` — current ticket + recent events
 - `ticket_attachments` — files people sent on the ticket (Discord attachments), each with a download link. At intake the Coordinator copies each file (Discord's CDN only, up to 100 MB, streamed) into the `AssetStore` and marks it `stored` on the `created` / `follow_up` event payload; a stored file gets a signed `GET /assets/<ticketId>/<attachmentId>/<name>?exp&sig` link (1 hour, HMAC-SHA-256, plain GET) that outlives the Discord message. A file that wasn't copied (other host, too big, copy failed) gets a fresh CDN link read from the message; if that message is gone the entry has `url: null`
 - `worker_heartbeat` — Worker (watcher or session) reports it is alive: `worker_id`, `worker_type`, current `ticket_id` if any
-- `ticket_append_event` — status_update | comment | result | error | …
+- `ticket_append_event` — status_update | comment | result | error. Only the Coordinator writes `created` and `follow_up`, whose sender `user_token` acts for
 - `ticket_update_status` — open | assigned | in_progress | blocked | completed | failed | cancelled. For `blocked` the Worker passes `reason` (what it needs from the people on the ticket): it is kept as a `status_update` event, and the Coordinator shortens it with an LLM turn and posts it in the ticket's thread (the Worker's exact words if the turn fails; a generic line if there are none). The message always adds `Acting as <person>`: the author of the ticket's latest message, the person `user_token` acts for, so a blocked access can be traced
 - `ticket_ask` — ask the people behind a ticket to approve (Approve / Deny) or pick one of 2–25 options. The Coordinator posts it in the ticket's thread with buttons (a select menu past 5 options); the click comes back through the adapter (`POST /prompts/answer`) and lands on the ticket as a `follow_up` event
 - `ticket_get_prompt` — a prompt's status and, once clicked, the option picked and by whom
@@ -690,7 +690,7 @@ A developer can make their own computer their Worker, like linking an account. I
 | `ticket_get` | Full ticket + recent events |
 | `ticket_attachments` | Files sent on the ticket, with fresh download links |
 | `worker_heartbeat` | Report Worker alive (+ current ticket) |
-| `ticket_append_event` | Append status_update, comment, result, error, … |
+| `ticket_append_event` | Append status_update, comment, result or error |
 | `ticket_update_status` | Update ticket status |
 | `ticket_ask` | Ask for approval or a multiple choice pick (Discord buttons) |
 | `ticket_get_prompt` | Read the answer to a `ticket_ask` |
