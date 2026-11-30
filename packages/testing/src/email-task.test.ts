@@ -2,6 +2,9 @@ import type { Requester } from "@project-os/contracts";
 import {
   DEFAULT_EMAIL_DIGEST,
   heartbeat,
+  ClassifierError,
+  IntentClassifier,
+  MemoryRepository,
   issueWorkerRegistration,
   type Project,
   ProjectRepository,
@@ -11,7 +14,7 @@ import {
   syncMailboxes,
   TicketRepository,
 } from "@project-os/core";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { classifierReturning, makeTestLayer } from "./index.ts";
 
@@ -49,19 +52,26 @@ const run = async (
     readonly intent?: string;
     readonly confidence?: number;
     readonly channel?: boolean;
-    readonly personalDevice?: boolean;
+    readonly device?: "personal" | "shared";
+    readonly archived?: boolean;
+    readonly classify?: (typeof IntentClassifier)["Service"]["classify"];
     readonly failThreadCreate?: string;
     readonly mails?: ReadonlyArray<ReturnType<typeof mail>>;
   } = {},
 ) => {
   const t = makeTestLayer({
     now: NOW,
-    classifier: classifierReturning(options.intent ?? "new_request", options.confidence ?? 0.95),
+    classifier: options.classify
+      ? Layer.succeed(IntentClassifier, { classify: options.classify })
+      : classifierReturning(options.intent ?? "new_request", options.confidence ?? 0.95),
     ...(options.failThreadCreate && { failThreadCreate: options.failThreadCreate }),
   });
   const tickets = await Effect.runPromise(
     Effect.gen(function* () {
-      yield* (yield* ProjectRepository).insert(project);
+      yield* (yield* ProjectRepository).insert({
+        ...project,
+        ...(options.archived && { status: "archived" as const }),
+      });
       if (options.channel !== false) {
         yield* (yield* ProjectSourceRepository).insert({
           id: "s1",
@@ -80,8 +90,10 @@ const run = async (
           updatedAt: NOW.toISOString(),
         });
       }
-      if (options.personalDevice) {
-        const { token } = yield* issueWorkerRegistration(ada);
+      if (options.device) {
+        const { token } = yield* issueWorkerRegistration(ada, {
+          shared: options.device === "shared",
+        });
         const { worker } = yield* redeemWorkerRegistration({ token, name: "laptop" });
         // Online only once it has been heard from.
         yield* heartbeat({ workerId: worker.id, workerType: worker.workerType });
@@ -90,11 +102,17 @@ const run = async (
       yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
       for (const message of options.mails ?? [mail("g1")]) t.emailSource.deliver(ada, message);
       yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-      const repo = yield* TicketRepository;
-      return yield* repo.listByStatus(["open", "assigned", "in_progress"]);
-    }).pipe(Effect.provide(t.layer)) as Effect.Effect<ReadonlyArray<any>, unknown, never>,
+      return {
+        tickets: yield* (yield* TicketRepository).listByStatus(["open", "assigned", "in_progress"]),
+        memory: yield* (yield* MemoryRepository).list("p1"),
+      };
+    }).pipe(Effect.provide(t.layer)) as Effect.Effect<
+      { tickets: ReadonlyArray<any>; memory: ReadonlyArray<unknown> },
+      unknown,
+      never
+    >,
   );
-  return { ...t, tickets };
+  return { ...t, ...tickets };
 };
 
 describe("email tasks", () => {
@@ -128,7 +146,7 @@ describe("email tasks", () => {
   });
 
   it("keeps an email ticket off the owner's own computer", async () => {
-    const out = await run({ createTasks: true, personalDevice: true });
+    const out = await run({ createTasks: true, device: "personal" });
     expect(out.tickets[0]).toMatchObject({ status: "open", workerId: null });
   });
 
@@ -152,10 +170,46 @@ describe("email tasks", () => {
     ["the email asks for no work", { intent: "chit_chat" }],
     ["the classifier is unsure", { confidence: 0.6 }],
     ["the project has no channel", { channel: false }],
+    ["the project is archived", { archived: true }],
   ])("creates nothing when %s", async (_, options) => {
     const out = await run({ createTasks: true, ...options });
     expect(out.tickets).toEqual([]);
     expect(out.sent).toEqual([]);
+  });
+
+  it("gives the ticket to a shared worker, with nothing about a queue", async () => {
+    const out = await run({ createTasks: true, device: "shared" });
+    expect(out.tickets[0]).toMatchObject({ status: "assigned" });
+    expect(out.tickets[0].workerId).toMatch(/^shared-/);
+    expect(out.sent.filter((m) => m.threadId !== undefined)).toHaveLength(1);
+  });
+
+  it("copes with an email that has no subject or sender name", async () => {
+    const out = await run({
+      createTasks: true,
+      mails: [{ ...mail("g1", { subject: "" }), fromName: null as unknown as string }],
+    });
+    expect(out.tickets[0].title).toBe("Email request");
+    expect(out.sent.map((m) => m.content).join()).toContain("from an outside sender");
+  });
+
+  it("lets a later email in the thread ask again after the classifier fails", async () => {
+    let calls = 0;
+    const out = await run({
+      createTasks: true,
+      classify: () =>
+        ++calls === 1
+          ? Effect.fail(new ClassifierError({ message: "down" }))
+          : Effect.succeed({ intent: "new_request", confidence: 1 }),
+      mails: [mail("g1", { threadId: "same" }), mail("g2", { threadId: "same" })],
+    });
+    expect(out.tickets).toHaveLength(1);
+  });
+
+  it("still files the email when opening the task crashes", async () => {
+    const out = await run({ createTasks: true, classify: () => Effect.die(new Error("boom")) });
+    expect(out.tickets).toEqual([]);
+    expect(out.memory).toHaveLength(1);
   });
 
   it("still notifies the channel when the thread can't be opened", async () => {

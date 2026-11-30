@@ -204,12 +204,7 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     // A project is digested only once its chat is quiet.
     job("channel-digest", digestAndLog(channelDigestConfig(env))),
     ...(emailDigest
-      ? [
-          job(
-            "email-digest",
-            emailDigestAndLog({ ...DEFAULT_EMAIL_DIGEST, routing: config.http.inbound ?? {} }),
-          ),
-        ]
+      ? [job("email-digest", emailDigestAndLog({ ...DEFAULT_EMAIL_DIGEST, routing: health }))]
       : []),
     job("pull-requests", pullRequests),
   ];
