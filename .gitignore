@@ -11,4 +11,4 @@ dist/
 !.env.example
 coverage/
 .alchemy/
-.vitepress/cache/
+**/.vitepress/cache/
