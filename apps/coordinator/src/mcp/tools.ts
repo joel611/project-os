@@ -10,6 +10,8 @@ import {
   getPrompt,
   getTicket,
   guardActingAs,
+  guardProjectAccess,
+  guardPromptAccess,
   guardTicketAccess,
   guardTokenAccess,
   heartbeat,
@@ -104,7 +106,7 @@ export const define = <I extends Schema.Constraint, O extends Schema.Constraint,
 /**
  * Worker-facing tool surface (apps/site/reference/architecture.md section 3.2). No channel tools.
  * `caller` is the worker the Bearer token belongs to: it acts only as itself and reaches only
- * the tickets assigned to it. Project memory and sources are open to any authenticated worker.
+ * the tickets assigned to it, and the projects where it holds an unfinished one.
  */
 export const makeTools = (
   caller: McpCaller,
@@ -115,6 +117,8 @@ export const makeTools = (
 ): readonly McpTool<McpServices>[] => {
   const actingAs = (i: { readonly workerId: string }) => guardActingAs(i.workerId, caller);
   const onTicket = (i: { readonly ticketId: string }) => guardTicketAccess(i.ticketId, caller);
+  const onProject = (i: { readonly projectId: string; readonly ticketId?: string }) =>
+    guardProjectAccess(i.projectId, caller, i.ticketId);
   const tools = [
     define({
       name: "ticket_list_assigned",
@@ -211,6 +215,7 @@ export const makeTools = (
         "Read a question asked with ticket_ask: status pending, or answered with the option picked and by whom.",
       input: C.TicketGetPromptInput,
       output: C.TicketGetPromptOutput,
+      guard: (i) => guardPromptAccess(i.promptId, caller),
       run: (i) => Effect.map(getPrompt(i), (prompt) => ({ prompt })),
     }),
     define({
@@ -218,6 +223,7 @@ export const makeTools = (
       description: "Read project memory entries for a project.",
       input: C.ProjectMemoryReadInput,
       output: C.ProjectMemoryReadOutput,
+      guard: onProject,
       run: (i) => Effect.map(readMemory(i), (entries) => ({ entries })),
     }),
     define({
@@ -229,6 +235,7 @@ export const makeTools = (
         "paths and test commands/counts on the ticket, not in memory. Retain essential unresolved caveats.",
       input: C.ProjectMemoryWriteInput,
       output: C.ProjectMemoryWriteOutput,
+      guard: onProject,
       run: (i) => Effect.map(writeMemory(i), (entry) => ({ entry })),
     }),
     define({
@@ -239,6 +246,7 @@ export const makeTools = (
         "alias, then use its externalId or url.",
       input: C.ProjectSourcesListInput,
       output: C.ProjectSourcesListOutput,
+      guard: onProject,
       run: (i) => Effect.map(listProjectSources(i), (sources) => ({ sources })),
     }),
     define({

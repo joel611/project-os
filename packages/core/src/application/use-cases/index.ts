@@ -27,6 +27,7 @@ export * from "./connections.ts";
 export * from "./credential-proxy.ts";
 export * from "./prompts.ts";
 export * from "./personal-workers.ts";
+export * from "./worker-scope.ts";
 export * from "./placement.ts";
 export * from "./sandbox-credentials.ts";
 export * from "./secrets.ts";

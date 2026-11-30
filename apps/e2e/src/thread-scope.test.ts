@@ -128,4 +128,18 @@ describe("thread scope", () => {
     const all = await tickets();
     expect(all).toEqual([expect.objectContaining({ id: dark.id, status: "assigned" })]);
   });
+
+  it("keeps the question from the Worker, even the one that worked the thread's ticket", async () => {
+    await finishedTicket();
+    await say(inThread("discord-thread-1"), "build a billing page");
+    const [button] = stack.prompts.at(-1)!.components[0]!.components;
+    const promptId = /^prompt:([^:]+)/.exec((button as { custom_id: string }).custom_id)![1]!;
+
+    const read = (await mcp.callTool({ name: "ticket_get_prompt", arguments: { promptId } })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    expect(read.isError).toBe(true);
+    expect(JSON.parse(read.content[0]!.text)._tag).toBe("WorkerUnauthorized");
+  });
 });

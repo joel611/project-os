@@ -1,5 +1,7 @@
 import { classifierReturning } from "@project-os/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { fakeInbound } from "../../../packages/channel-discord/src/fake.ts";
+import { forwardInbound } from "../../../packages/channel-discord/src/forward.ts";
 import { type Stack, startStack } from "./stack.ts";
 
 // Source aliases end to end: the dashboard API (POST/PATCH/DELETE sources) and the admin dialogue's
@@ -15,7 +17,12 @@ beforeEach(async () => {
 });
 afterEach(() => stack.stop());
 
+/** What the Worker sees once it holds a ticket in the project, as when the Watcher lists them. */
 const listSources = async (projectId: string) => {
+  const { sources } = await stack.json("GET", `/projects/${projectId}`);
+  const channelId = sources.find((s: { type: string }) => s.type === "discord_channel").externalId;
+  const inbound = fakeInbound({ channelId, userId: "u1", name: "Ada" }, "where are the specs?");
+  await forwardInbound(stack.coordinator, inbound!, fetch);
   const mcp = await stack.worker(SECRET);
   const res = (await mcp.callTool({ name: "project_sources_list", arguments: { projectId } })) as {
     isError?: boolean;
