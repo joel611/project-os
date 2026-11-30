@@ -206,6 +206,8 @@ describe("email digest", () => {
     const notice = stack.posted.filter((m) => m.content.includes("New task from an email"));
     expect(notice).toHaveLength(1);
     expect(notice[0]!.content).toContain("<#discord-thread-1>");
+    expect(notice[0]!.content).toMatch(/^<@u-ada> /);
+    expect(stack.posted.flatMap((m) => m.pingUserIds ?? [])).toEqual(["u-ada"]);
     expect(notice[0]!.content).not.toContain("@everyone");
     expect(JSON.stringify(stack.posted)).not.toContain("how long would");
   });

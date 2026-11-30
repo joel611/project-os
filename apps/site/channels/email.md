@@ -34,7 +34,7 @@ An email opens a ticket when all of these are true:
 - The classifier reads it as a new request for work and is at least 80% sure.
 - No earlier email in the same Gmail thread opened a ticket.
 
-project-os then opens a thread for the ticket and posts a notice in the project channel that links to it. The notice shows the subject and the sender's name, not the body. Results are posted in the thread. Nothing is sent to the sender.
+project-os then opens a thread for the ticket and posts a notice in the project channel that links to it. The notice pings you, the mailbox owner, and shows the subject and the sender's name, not the body. Results are posted in the thread. Nothing is sent to the sender.
 
 ### Before you turn it on
 

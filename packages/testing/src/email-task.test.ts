@@ -54,6 +54,7 @@ const run = async (
     readonly channel?: boolean;
     readonly device?: "personal" | "shared";
     readonly archived?: boolean;
+    readonly owner?: Requester;
     readonly classify?: (typeof IntentClassifier)["Service"]["classify"];
     readonly failThreadCreate?: string;
     readonly mails?: ReadonlyArray<ReturnType<typeof mail>>;
@@ -98,9 +99,10 @@ const run = async (
         // Online only once it has been heard from.
         yield* heartbeat({ workerId: worker.id, workerType: worker.workerType });
       }
-      yield* setMailboxEnabled(ada, true, "all", options.createTasks);
+      const owner = options.owner ?? ada;
+      yield* setMailboxEnabled(owner, true, "all", options.createTasks);
       yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-      for (const message of options.mails ?? [mail("g1")]) t.emailSource.deliver(ada, message);
+      for (const message of options.mails ?? [mail("g1")]) t.emailSource.deliver(owner, message);
       yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
       return {
         tickets: yield* (yield* TicketRepository).listByStatus(["open", "assigned", "in_progress"]),
@@ -133,6 +135,9 @@ describe("email tasks", () => {
     expect(channel[0]).toMatchObject({ channelId: "chan-1" });
     expect(channel[0]!.content).toContain("Acme PHP upgrade");
     expect(channel[0]!.content).toContain("<#");
+    expect(channel[0]!.content).toMatch(/^<@u1> /);
+    // The owner is the only person any of it notifies.
+    expect(out.sent.flatMap((m) => m.pingUserIds ?? [])).toEqual(["u1"]);
     // The body is for the worker, not for everyone in the channel.
     expect(JSON.stringify(out.sent)).not.toContain("how long would");
   });
@@ -210,6 +215,16 @@ describe("email tasks", () => {
     const out = await run({ createTasks: true, classify: () => Effect.die(new Error("boom")) });
     expect(out.tickets).toEqual([]);
     expect(out.memory).toHaveLength(1);
+  });
+
+  it("mentions nobody when the mailbox owner isn't a Discord user", async () => {
+    const out = await run({
+      createTasks: true,
+      owner: { channelType: "email", id: "ada@acme.test" },
+    });
+    expect(out.tickets).toHaveLength(1);
+    expect(out.sent.flatMap((m) => m.pingUserIds ?? [])).toEqual([]);
+    expect(JSON.stringify(out.sent)).not.toContain("ada@acme.test");
   });
 
   it("still notifies the channel when the thread can't be opened", async () => {

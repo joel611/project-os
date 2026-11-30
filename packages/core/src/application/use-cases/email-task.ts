@@ -41,8 +41,14 @@ export const emailTaskRequest = (email: EmailItem) =>
       .map((line) => `> ${line}`),
   ].join("\n");
 
-export const emailTaskNotice = (email: EmailItem, threadId: string | undefined) =>
+/** The channel notice. `ownerId` is the mailbox owner on Discord, mentioned so they see it. */
+export const emailTaskNotice = (
+  email: EmailItem,
+  threadId: string | undefined,
+  ownerId: string | undefined,
+) =>
   [
+    ownerId === undefined ? "" : `<@${ownerId}> `,
     `📧 New task from an email: "${quiet(email.subject)}" from ${quiet(email.fromName ?? "an outside sender")}.`,
     threadId === undefined ? "" : ` Follow it in <#${threadId}>.`,
     " Nothing has been sent to the sender.",
@@ -147,7 +153,12 @@ export const createEmailTask = (input: {
       yield* tickets.linkThread({ ticketId, ...channel, threadId, createdAt: at });
       yield* gateway.send({ ...channel, threadId, content: emailTaskThreadIntro });
     }
-    yield* gateway.send({ ...channel, content: emailTaskNotice(email, threadId) });
+    const ownerId = email.owner.channelType === "discord" ? email.owner.id : undefined;
+    yield* gateway.send({
+      ...channel,
+      content: emailTaskNotice(email, threadId, ownerId),
+      ...(ownerId !== undefined && { pingUserIds: [ownerId] }),
+    });
     const placed = yield* tickets.get(ticketId);
     if (placed.status === "open" && threadId !== undefined) {
       yield* gateway.send({ ...channel, threadId, content: QUEUED_MESSAGE });

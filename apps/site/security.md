@@ -78,7 +78,7 @@ This is how Project OS works today, where it differs from the design above. Chec
 - The only limits on the worker's actions are its instructions, the permissions of the connected accounts, and the sandbox it runs in. Keep those accounts read only, and turn on the [credential proxy](workers/cloud-sandbox.md#credential-proxy) so the sandbox does not hold the token.
 - These tickets are never placed on the owner's personal computer automatically. They can run on a shared worker.
 - Email addresses and sender details in the request are not masked.
-- A worker that repeats `@everyone` from an email pings nobody. The Discord adapter lets no message ping `@everyone`, `@here`, or a role. It pings a person only in the Coordinator's request to connect an account.
+- A worker that repeats `@everyone` from an email pings nobody. The Discord adapter lets no message ping `@everyone`, `@here`, or a role. It pings a person only when the Coordinator names them: the mailbox owner in a new email task's channel notice, and whoever is asked to connect an account.
 
 ### Accounts and tokens
 

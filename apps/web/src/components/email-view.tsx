@@ -211,9 +211,9 @@ const Mailbox = () => {
               Create tasks from my emails
               <span className="block text-muted-foreground">
                 When an email filed to a project asks for work, a task starts with your access. The
-                project's Discord channel is told the subject and sender name, and the task gets its
-                own thread, where results are posted for everyone there to see. Anyone can email
-                you, so check results before acting on them.
+                project's Discord channel pings you with the subject and sender name, and the task
+                gets its own thread, where results are posted for everyone there to see. Anyone can
+                email you, so check results before acting on them.
               </span>
             </span>
           </label>
