@@ -4,6 +4,7 @@ import {
   isSharedDevice,
   RegistrationInvalid,
   type Worker,
+  WORKING_STATUSES,
   WorkerUnauthorized,
   workerStatus,
 } from "../../domain/index.ts";
@@ -213,20 +214,40 @@ export const guardActingAs = (workerId: string, caller: Pick<McpCaller, "id">) =
     ? Effect.void
     : Effect.fail(unauthorized(workerId, "A worker can only act as itself."));
 
-/**
- * MCP guard for tools on one ticket: only its assignee reaches it (it may carry the requester's
- * OAuth tokens).
- */
-export const guardTicketAccess = (ticketId: string, caller: Pick<McpCaller, "id">) =>
+/** The ticket `caller` may reach: assigned to it and not force-stopped. Undefined if missing. */
+const reachableTicket = (ticketId: string, caller: Pick<McpCaller, "id">) =>
   Effect.gen(function* () {
     const tickets = yield* TicketRepository;
     const ticket = yield* tickets.get(ticketId).pipe(Effect.option);
     // A missing ticket is the tool's own error to report.
-    if (Option.isNone(ticket)) return;
+    if (Option.isNone(ticket)) return undefined;
     if (ticket.value.status === "stopped") {
       return yield* unauthorized(caller.id, "This ticket was force-stopped.");
     }
     if (ticket.value.workerId !== caller.id) {
       return yield* unauthorized(caller.id, "This ticket isn't assigned to this worker.");
+    }
+    return ticket.value;
+  });
+
+/**
+ * MCP guard for tools on one ticket: only its assignee reaches it (it may carry the requester's
+ * OAuth tokens).
+ */
+export const guardTicketAccess = (ticketId: string, caller: Pick<McpCaller, "id">) =>
+  Effect.asVoid(reachableTicket(ticketId, caller));
+
+/**
+ * Guard for the requester's OAuth tokens (`user_token`, the credential proxy): only the
+ * ticket's assignee gets them, and only while it is still working the ticket.
+ */
+export const guardTokenAccess = (ticketId: string, caller: Pick<McpCaller, "id">) =>
+  Effect.gen(function* () {
+    const ticket = yield* reachableTicket(ticketId, caller);
+    if (ticket && !WORKING_STATUSES.includes(ticket.status)) {
+      return yield* unauthorized(
+        caller.id,
+        `This ticket is ${ticket.status}: its requester's tokens are only issued while it is being worked.`,
+      );
     }
   });

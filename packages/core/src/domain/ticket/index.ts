@@ -35,6 +35,9 @@ export const ACTIVE_STATUSES: ReadonlyArray<TicketStatus> = [
   "blocked",
 ];
 
+/** Statuses in which a Worker is still working its ticket, so may act as the requester. */
+export const WORKING_STATUSES: ReadonlyArray<TicketStatus> = ["assigned", "in_progress", "blocked"];
+
 const TRANSITIONS: Readonly<Record<TicketStatus, ReadonlyArray<TicketStatus>>> = {
   open: ["assigned", "failed", "cancelled"],
   assigned: ["in_progress", "failed", "cancelled", "stopped"],

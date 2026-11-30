@@ -633,6 +633,7 @@ Workers read Drive and GitHub with the token of the person who asked, never a sh
 
 - **Whose token.** `user_token(ticket_id, provider)` resolves the sender of the ticket's latest `created` or `follow_up` event. A follow-up from someone else switches to their own token (Joel, 2026-11-06).
 - **Passed to Workers.** The tool returns the access token itself, so `gh`, `git` and the Drive API work directly (Joel, 2026-11-06). Workers must not store or print it.
+- **Only while worked.** `user_token` and the credential proxy issue a token only while the ticket is `assigned`, `in_progress` or `blocked`. Once it is finished, its Worker gets `WorkerUnauthorized` but can still read and comment on the ticket.
 - **Not linked.** The tool fails `NotConnected` and the Coordinator asks the person in the ticket's thread (else the project channel) to `/connect` and reply (once a day per ticket); the Worker sets the ticket `blocked`, and their reply in the thread resumes it.
 - **Refresh.** Better Auth refreshes an access token that has under 5 s left before returning it. A failed refresh reads as `NotConnected` (link again).
 - **Storage.** Better Auth's `user` / `account` / `session` / `verification` tables, tokens encrypted with `BETTER_AUTH_SECRET`. An auth user is either a dashboard operator (§3.1) or one channel identity, whose email is a placeholder (`discord-<id>@people.project-os.invalid`) that is never on the dashboard allowlist.
