@@ -35,7 +35,11 @@ const fullApp = (extra: Partial<AppDeps> = {}) => {
       http: { run: (effect) => runtime.runPromise(effect) },
       mcp: runtime as unknown as McpRuntime,
       auth: { handler: async () => Response.json({ ok: true }) },
-      connect: { startLink: async () => null },
+      connect: {
+        describeLink: async () => null,
+        startLink: async () => null,
+        finishDiscordCheck: async () => ({ kind: "expired" }),
+      },
       credentialProxy: {},
       ...extra,
     },
@@ -220,9 +224,11 @@ describe("coordinator app", () => {
     it("says a connect link is used up when starting the provider flow fails", async () => {
       const app = fullApp({
         connect: {
+          describeLink: async () => null,
           startLink: async () => {
             throw new Error("provider down");
           },
+          finishDiscordCheck: async () => ({ kind: "expired" }),
         },
       });
       const res = await call(app, "/connect/abc", { method: "POST" });
@@ -235,8 +241,9 @@ describe("coordinator app", () => {
       expect(
         (await call(app, "/api/auth/sign-in/email", { method: "POST", body: {} })).status,
       ).toBe(200);
-      expect((await call(app, "/connect/abc")).status).toBe(200);
+      expect((await call(app, "/connect/abc")).status).toBe(410);
       expect((await call(app, "/connect/abc", { method: "POST" })).status).toBe(410);
+      expect((await call(app, "/connect/discord/callback?state=s&code=c")).status).toBe(410);
       const register = await call(app, "/workers/register", { method: "POST", body: {} });
       expect(register.status).toBe(400);
     });

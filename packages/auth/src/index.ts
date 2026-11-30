@@ -11,7 +11,14 @@ export type {
   SetRoleResult,
 } from "./auth.ts";
 export { GOOGLE_SCOPES, SIGN_IN_DONE_PATH } from "./auth.ts";
-export type { Connections, LinkStart } from "./connections.ts";
-export { CONNECT_DONE_PATH, emailFor } from "./connections.ts";
+export type {
+  Connections,
+  DiscordCheck,
+  DiscordReturn,
+  LinkInfo,
+  LinkOwner,
+  LinkStart,
+} from "./connections.ts";
+export { CONNECT_DISCORD_PATH, CONNECT_DONE_PATH, emailFor } from "./connections.ts";
 export { Auth } from "./service.ts";
 export { isSharedAccountEmail, type SharedAccounts, type AssignResult } from "./shared-accounts.ts";

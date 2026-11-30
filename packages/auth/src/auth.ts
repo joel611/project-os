@@ -53,6 +53,12 @@ export const CLICKUP_ENDPOINTS: ProviderEndpoints = {
   userInfoUrl: "https://api.clickup.com/api/v2/user",
 };
 
+export const DISCORD_ENDPOINTS: ProviderEndpoints = {
+  authorizationUrl: "https://discord.com/oauth2/authorize",
+  tokenUrl: "https://discord.com/api/v10/oauth2/token",
+  userInfoUrl: "https://discord.com/api/v10/users/@me",
+};
+
 /** Read-only Drive access plus identity, so the account shows who linked it. */
 export const GOOGLE_SCOPES = [
   "openid",
@@ -104,6 +110,12 @@ export interface AuthConfig {
    * picked when they authorized, with their own permissions.
    */
   readonly clickup?: OAuthClientConfig;
+  /**
+   * A Discord app's OAuth client, used only to ask Discord who the browser is (`identify`). Set,
+   * a connect link made for a Discord user finishes only after the browser signs in to Discord
+   * as that same user. Unset, anyone holding a link can finish it.
+   */
+  readonly discord?: OAuthClientConfig;
 }
 
 /**
@@ -530,6 +542,7 @@ export const makeAuth = (config: AuthConfig) => {
           baseURL: config.baseURL,
           providers,
           sharedFor: sharedLookup(config.db),
+          ...(config.discord && { discord: { ...DISCORD_ENDPOINTS, ...config.discord } }),
           userInfoUrls: {
             google: config.google?.userInfoUrl ?? GOOGLE_ENDPOINTS.userInfoUrl,
             github: config.github?.userInfoUrl ?? GITHUB_ENDPOINTS.userInfoUrl,

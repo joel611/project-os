@@ -9,7 +9,8 @@ import {
   UserConnections,
 } from "@project-os/core";
 import { Effect, Layer } from "effect";
-import type { BetterAuth } from "./auth.ts";
+import type { BetterAuth, ProviderEndpoints } from "./auth.ts";
+import { isSharedAccountEmail } from "./shared-accounts.ts";
 
 export interface ConnectionsConfig {
   /** Public URL of the Coordinator: the browser opens connect links and OAuth callbacks here. */
@@ -26,10 +27,24 @@ export interface ConnectionsConfig {
   ) => Promise<
     { readonly id: string; readonly label: string; readonly userId: string } | undefined
   >;
+  /**
+   * A Discord OAuth client. Set, a link made for a Discord user finishes only once the browser
+   * signs in to Discord as that user.
+   */
+  readonly discord?: ProviderEndpoints & {
+    readonly clientId: string;
+    readonly clientSecret: string;
+  };
 }
 
 /** Where the OAuth flow lands the browser when it's done. Served by the Coordinator. */
 export const CONNECT_DONE_PATH = "/connect/done";
+
+/** Where Discord returns the browser after the Discord sign-in. Served by the Coordinator. */
+export const CONNECT_DISCORD_PATH = "/connect/discord/callback";
+
+/** Holds the Discord sign-in's `state`, so Discord's answer counts only in the browser it began in. */
+const DISCORD_STATE_COOKIE = "connect_discord_state";
 
 const who = (person: Person) => person.name ?? person.id;
 
@@ -72,11 +87,56 @@ const randomToken = () => {
     .replace(/=+$/, "");
 };
 
-/** What `GET /connect/:token` answers: go to the provider, carrying these cookies. */
+/** What `POST /connect/:token` answers: go to the provider (or Discord), carrying these cookies. */
 export interface LinkStart {
   readonly redirect: string;
   readonly setCookies: ReadonlyArray<string>;
 }
+
+/** Whose account a connect link links: a person on a channel, or a shared account. */
+export type LinkOwner =
+  | { readonly kind: "person"; readonly person: Person }
+  | { readonly kind: "shared"; readonly label: string };
+
+/** What a live connect link's confirm page names. */
+export interface LinkInfo {
+  readonly provider: ConnectionProvider;
+  readonly owner: LinkOwner;
+  /** Continuing signs in to Discord first, to show the browser is `owner`. */
+  readonly discordCheck: boolean;
+}
+
+/** Discord's redirect back to `CONNECT_DISCORD_PATH`, with the request's `Cookie` header. */
+export interface DiscordReturn {
+  readonly code: string | undefined;
+  readonly state: string | undefined;
+  readonly error: string | undefined;
+  readonly cookie: string | null;
+}
+
+/** How a Discord sign-in for a connect link ended. Discord or the provider failing throws. */
+export type DiscordCheck =
+  | { readonly kind: "matched"; readonly start: LinkStart }
+  | { readonly kind: "expired" }
+  | { readonly kind: "cancelled" }
+  | {
+      readonly kind: "someone_else";
+      readonly owner: Person;
+      readonly signedIn: { readonly id: string; readonly username: string };
+    };
+
+/** A connect link as stored: whose auth user gets the account, and for which provider. */
+interface Link {
+  readonly userId: string;
+  readonly provider: ConnectionProvider;
+}
+
+const cookieValue = (header: string | null, name: string) =>
+  header
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
 
 /**
  * Account linking on Better Auth. Each person gets an auth user; `/connect` hands out a
@@ -189,9 +249,10 @@ export const makeConnections = (auth: BetterAuth, config: ConnectionsConfig) => 
   const connectLink = async (userId: string, provider: ConnectionProvider) => {
     const token = randomToken();
     const ctx = await context();
+    const link: Link = { userId, provider };
     await ctx.internalAdapter.createVerificationValue({
       identifier: `connect:${token}`,
-      value: JSON.stringify({ userId, provider }),
+      value: JSON.stringify(link),
       expiresAt: new Date(Date.now() + linkTtlMs),
     });
     return `${config.baseURL}/connect/${token}`;
@@ -269,15 +330,51 @@ export const makeConnections = (auth: BetterAuth, config: ConnectionsConfig) => 
       }),
   };
 
-  /** Redeems a connect link: signs the browser in as its person and starts the provider flow. */
-  const startLink = async (token: string): Promise<LinkStart | null> => {
+  /** The link a stored verification holds, unless it has expired. */
+  const linkIn = (
+    verification: { readonly expiresAt: Date; readonly value: string } | null | undefined,
+  ): Link | null =>
+    verification && new Date(verification.expiresAt).getTime() >= Date.now()
+      ? (JSON.parse(verification.value) as Link)
+      : null;
+
+  /** Takes a stored link out of the table, so it works once. Null when unknown, used or expired. */
+  const redeem = async (identifier: string): Promise<Link | null> => {
     const ctx = await context();
-    const verification = await ctx.internalAdapter.consumeVerificationValue(`connect:${token}`);
-    if (!verification || new Date(verification.expiresAt).getTime() < Date.now()) return null;
-    const { userId, provider } = JSON.parse(verification.value) as {
-      userId: string;
-      provider: ConnectionProvider;
-    };
+    return linkIn(await ctx.internalAdapter.consumeVerificationValue(identifier));
+  };
+
+  const ownerOf = async (userId: string): Promise<LinkOwner | undefined> => {
+    const ctx = await context();
+    const user = await ctx.internalAdapter.findUserById(userId);
+    if (!user) return undefined;
+    const person = personFromIdentityEmail(user.email, user.name);
+    if (person) return { kind: "person", person };
+    return isSharedAccountEmail(user.email) ? { kind: "shared", label: user.name } : undefined;
+  };
+
+  const { discord } = config;
+  const discordRedirect = `${config.baseURL}${CONNECT_DISCORD_PATH}`;
+  const isDiscordUser = (owner: LinkOwner) =>
+    owner.kind === "person" && owner.person.channelType === "discord";
+
+  /** Who a live link is for, without using it up: link previews and scanners open links. */
+  const describeLink = async (token: string): Promise<LinkInfo | null> => {
+    const ctx = await context();
+    const link = linkIn(await ctx.internalAdapter.findVerificationValue(`connect:${token}`));
+    const owner = link && (await ownerOf(link.userId));
+    return link && owner
+      ? {
+          provider: link.provider,
+          owner,
+          discordCheck: discord !== undefined && isDiscordUser(owner),
+        }
+      : null;
+  };
+
+  /** Signs the browser in as the link's auth user just long enough to start the provider flow. */
+  const toProvider = async ({ userId, provider }: Link): Promise<LinkStart> => {
+    const ctx = await context();
     const session = await ctx.internalAdapter.createSession(userId);
     const done = `${config.baseURL}${CONNECT_DONE_PATH}?provider=${provider}`;
     try {
@@ -300,10 +397,98 @@ export const makeConnections = (auth: BetterAuth, config: ConnectionsConfig) => 
     }
   };
 
+  /** Sends the browser to Discord, carrying the link under a `state` only this browser holds. */
+  const toDiscord = async (link: Link, client: NonNullable<typeof discord>): Promise<LinkStart> => {
+    const state = randomToken();
+    const ctx = await context();
+    await ctx.internalAdapter.createVerificationValue({
+      identifier: `connect-discord:${state}`,
+      value: JSON.stringify(link),
+      expiresAt: new Date(Date.now() + linkTtlMs),
+    });
+    const authorize = new URL(client.authorizationUrl);
+    authorize.search = new URLSearchParams({
+      response_type: "code",
+      client_id: client.clientId,
+      scope: "identify",
+      redirect_uri: discordRedirect,
+      state,
+    }).toString();
+    const secure = config.baseURL.startsWith("https://") ? "; Secure" : "";
+    return {
+      redirect: authorize.toString(),
+      setCookies: [
+        `${DISCORD_STATE_COOKIE}=${state}; Path=${CONNECT_DISCORD_PATH}; Max-Age=${linkTtlMs / 1000}; HttpOnly; SameSite=Lax${secure}`,
+      ],
+    };
+  };
+
+  /** The Discord user who signed in, from Discord's authorization code. */
+  const discordUser = async (client: NonNullable<typeof discord>, code: string) => {
+    const tokenResponse = await fetch(client.tokenUrl, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${btoa(`${client.clientId}:${client.clientSecret}`)}`,
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: discordRedirect,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!tokenResponse.ok) {
+      throw new Error(`Discord code exchange failed (${tokenResponse.status})`);
+    }
+    const { access_token } = (await tokenResponse.json()) as { access_token?: string };
+    const me = await fetch(client.userInfoUrl, {
+      headers: { authorization: `Bearer ${access_token}`, accept: "application/json" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!me.ok) throw new Error(`Discord user lookup failed (${me.status})`);
+    const user = (await me.json()) as { id?: unknown; username?: unknown };
+    if (typeof user.id !== "string") throw new Error("Discord did not say who signed in");
+    return {
+      id: user.id,
+      username: typeof user.username === "string" ? user.username : user.id,
+    };
+  };
+
+  /**
+   * Redeems a connect link (the confirm page's Continue). A link for a Discord user goes to
+   * Discord first when a Discord client is set; every other link goes straight to the provider.
+   */
+  const startLink = async (token: string): Promise<LinkStart | null> => {
+    const link = await redeem(`connect:${token}`);
+    const owner = link && (await ownerOf(link.userId));
+    if (!link || !owner) return null;
+    return discord && isDiscordUser(owner) ? toDiscord(link, discord) : toProvider(link);
+  };
+
+  /** Discord's answer: the provider flow starts only if the browser is the link's own Discord user. */
+  const finishDiscordCheck = async (back: DiscordReturn): Promise<DiscordCheck> => {
+    if (!discord || !back.state || cookieValue(back.cookie, DISCORD_STATE_COOKIE) !== back.state) {
+      return { kind: "expired" };
+    }
+    const link = await redeem(`connect-discord:${back.state}`);
+    const owner = link && (await ownerOf(link.userId));
+    if (!link || owner?.kind !== "person") return { kind: "expired" };
+    if (back.error || !back.code) return { kind: "cancelled" };
+    const signedIn = await discordUser(discord, back.code);
+    if (signedIn.id !== owner.person.id) {
+      return { kind: "someone_else", owner: owner.person, signedIn };
+    }
+    return { kind: "matched", start: await toProvider(link) };
+  };
+
   return {
     service,
     layer: Layer.succeed(UserConnections, service),
+    describeLink,
     startLink,
+    finishDiscordCheck,
     /** For shared accounts, which are auth users of their own rather than channel people. */
     forUser: { linkedAccounts, connectLink, accessToken: tokenOf },
   };
