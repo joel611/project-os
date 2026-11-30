@@ -60,6 +60,11 @@ export const ReplyInstruction = Schema.Struct({
   threadId: Schema.optionalKey(Schema.String),
   content: Schema.String,
   files: Schema.optionalKey(Schema.Array(ReplyFile)),
+  /**
+   * The people this message is meant to notify. Nothing else in `content` pings anyone, so text
+   * from a Worker or an outsider can't. Only the Coordinator's own messages set it.
+   */
+  pingUserIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ReplyInstruction = typeof ReplyInstruction.Type;
 

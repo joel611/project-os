@@ -15,6 +15,14 @@ export interface ReplyTarget {
   channelId: string;
   threadId?: string;
 }
+/**
+ * Who a message may notify: only the users listed. Never `@everyone`, `@here`, or a role. The
+ * Discord client defaults to this with nobody listed, for every message it sends.
+ */
+export const allowedMentions = (userIds: ReadonlyArray<string> = []) => ({
+  parse: [] as never[],
+  users: [...userIds],
+});
 /** A file posted with a reply, already downloaded. */
 export interface ReplyUpload {
   filename: string;
@@ -24,6 +32,7 @@ export type PostToDiscord = (
   target: ReplyTarget,
   content: string,
   files?: ReadonlyArray<ReplyUpload>,
+  pingUserIds?: ReadonlyArray<string>,
 ) => Promise<void>;
 /** Creates a text channel; resolves to its id and Discord's final name. */
 export type CreateDiscordChannel = (name: string) => Promise<{ channelId: string; name: string }>;
@@ -185,11 +194,11 @@ export const createReplyApp = (
         set.status = 400;
         return { error: "invalid reply instruction" };
       }
-      const { channelId, threadId, content, files } = parsed.value;
+      const { channelId, threadId, content, files, pingUserIds } = parsed.value;
       try {
         const target = threadId === undefined ? { channelId } : { channelId, threadId };
         if (files === undefined || files.length === 0) {
-          await post(target, content);
+          await post(target, content, undefined, pingUserIds);
         } else {
           const uploads = await Promise.all(
             files.map(async ({ filename, url }) => {
@@ -199,7 +208,7 @@ export const createReplyApp = (
               return { filename, data: new Uint8Array(await res.arrayBuffer()) };
             }),
           );
-          await post(target, content, uploads);
+          await post(target, content, uploads, pingUserIds);
         }
         return { ok: true };
       } catch (err) {

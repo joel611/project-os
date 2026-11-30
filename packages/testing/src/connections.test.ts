@@ -254,6 +254,7 @@ describe("userTokenForTicket", () => {
         channelId: "chan-1",
         content:
           "<@u-ada>, I need your Google access for \"Summarize the Q3 doc\". Run `/connect provider:google`, then reply here and I'll carry on. (The Worker acted as <@u-ada> (Ada), the author of this ticket's latest message.)",
+        pingUserIds: ["u-ada"],
       },
     ]);
   });

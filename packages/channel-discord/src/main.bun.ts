@@ -17,7 +17,7 @@ import {
 } from "./members.ts";
 import { normalizeMessage } from "./normalize.ts";
 import { answerPromptClick, normalizePromptClick } from "./prompts.ts";
-import { createReplyApp } from "./reply.ts";
+import { allowedMentions, createReplyApp } from "./reply.ts";
 
 export interface DiscordOptions {
   readonly token: string;
@@ -57,6 +57,7 @@ export const createDiscord = ({
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
     ],
+    allowedMentions: allowedMentions(),
   });
 
   // Optional: only people holding one of these roles can trigger the bot. Unset = everyone.
@@ -177,21 +178,20 @@ export const createDiscord = ({
   });
 
   const reply = createReplyApp(
-    async ({ channelId, threadId }, content, files) => {
+    async ({ channelId, threadId }, content, files, pingUserIds) => {
       const channel = await client.channels.fetch(threadId ?? channelId);
       if (!channel?.isSendable())
         throw new Error(`channel ${threadId ?? channelId} is not sendable`);
-      await channel.send(
-        files === undefined
-          ? content
-          : {
-              content,
-              files: files.map(({ filename, data }) => ({
-                attachment: Buffer.from(data),
-                name: filename,
-              })),
-            },
-      );
+      await channel.send({
+        content,
+        allowedMentions: allowedMentions(pingUserIds),
+        ...(files && {
+          files: files.map(({ filename, data }) => ({
+            attachment: Buffer.from(data),
+            name: filename,
+          })),
+        }),
+      });
     },
     async (name) => {
       if (!guildId) throw new Error("DISCORD_GUILD_ID is not set");

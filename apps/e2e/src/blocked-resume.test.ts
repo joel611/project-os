@@ -96,6 +96,7 @@ describe("blocked tickets", () => {
       content: expect.stringMatching(
         /^<@u-ada>, I need your GitHub access.*\(The Worker acted as <@u-ada> \(Ada\), the author/s,
       ),
+      pingUserIds: ["u-ada"],
     });
     await tool("ticket_update_status", {
       ticketId,
