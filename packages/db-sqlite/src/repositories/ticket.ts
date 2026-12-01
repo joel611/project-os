@@ -17,6 +17,15 @@ import { q, type SqliteDb } from "./db.ts";
 
 type Impl = (typeof TicketRepository)["Service"];
 
+/** D1 caps bound parameters per statement; ids go in lists below it. */
+const ID_CHUNK = 90;
+
+/**
+ * The order a scan of `tickets_status_worker_idx` returns, which these lists always had. The
+ * `+` stops SQLite scanning that whole index for the order instead of using the WHERE's index.
+ */
+const byStatus = [asc(sql`+${tickets.status}`), asc(tickets.workerId), asc(sql`rowid`)];
+
 export const makeTicketRepository = (db: SqliteDb): Impl => {
   const find = (id: string): Effect.Effect<Ticket, TicketNotFound> =>
     q(() => db.select().from(tickets).where(eq(tickets.id, id)).limit(1)).pipe(
@@ -334,5 +343,51 @@ export const makeTicketRepository = (db: SqliteDb): Impl => {
           .orderBy(desc(ticketEvents.createdAt), desc(sql`rowid`))
           .limit(limit),
       ).pipe(Effect.map((rows) => rows.reverse())),
+    listUpdatedSince: (since, alsoStatuses) =>
+      q(() =>
+        db
+          .select()
+          .from(tickets)
+          .where(
+            alsoStatuses.length === 0
+              ? gte(tickets.updatedAt, since)
+              : or(gte(tickets.updatedAt, since), inArray(tickets.status, [...alsoStatuses])),
+          )
+          .orderBy(...byStatus),
+      ),
+    listEventsOfType: (ticketIds, type) =>
+      Effect.map(
+        Effect.forEach(
+          Array.from({ length: Math.ceil(ticketIds.length / ID_CHUNK) }, (_, i) =>
+            ticketIds.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK),
+          ),
+          (chunk) =>
+            q(() =>
+              db
+                .select()
+                .from(ticketEvents)
+                .where(and(inArray(ticketEvents.ticketId, chunk), eq(ticketEvents.type, type)))
+                .orderBy(asc(ticketEvents.createdAt), asc(sql`rowid`)),
+            ),
+        ),
+        (chunks) => chunks.flat(),
+      ),
+    listByProject: (projectId) =>
+      q(() =>
+        db
+          .select()
+          .from(tickets)
+          .where(eq(tickets.projectId, projectId))
+          .orderBy(...byStatus),
+      ),
+    listByWorker: (workerId, limit) =>
+      q(() =>
+        db
+          .select()
+          .from(tickets)
+          .where(eq(tickets.workerId, workerId))
+          .orderBy(desc(tickets.createdAt), desc(sql`rowid`))
+          .limit(limit),
+      ),
   };
 };

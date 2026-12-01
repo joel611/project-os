@@ -802,6 +802,90 @@ describe("TicketRepository", () => {
     expect(out.missAppend._tag).toBe("TicketNotFound");
     expect(out.missList._tag).toBe("TicketNotFound");
   });
+
+  it("lists by project, by worker (newest first) and updated since, in status order", async () => {
+    const out = await run(
+      Effect.gen(function* () {
+        yield* seeded;
+        yield* (yield* ProjectRepository).insert(project({ id: "p2" }));
+        const repo = yield* TicketRepository;
+        yield* repo.insert(ticket({ id: "a", status: "completed", createdAt: T0 }));
+        yield* repo.insert(ticket({ id: "b", status: "assigned", createdAt: T2, updatedAt: T2 }));
+        yield* repo.insert(ticket({ id: "c", status: "open", workerId: null, createdAt: T1 }));
+        yield* repo.insert(ticket({ id: "d", projectId: "p2", workerId: "w2", createdAt: T1 }));
+        yield* repo.insert(ticket({ id: "e", status: "assigned", workerId: null, createdAt: T1 }));
+        const ids = (list: ReadonlyArray<Ticket>) => list.map((t) => t.id);
+        return {
+          project: ids(yield* repo.listByProject("p1")),
+          worker: ids(yield* repo.listByWorker("w1", 10)),
+          workerLimited: ids(yield* repo.listByWorker("w1", 1)),
+          updated: ids(yield* repo.listUpdatedSince(T1, [])),
+          updatedOrOpen: ids(yield* repo.listUpdatedSince(T1, ["open"])),
+        };
+      }),
+    );
+    expect(out.project).toEqual(["e", "b", "a", "c"]);
+    expect(out.worker).toEqual(["b", "a"]);
+    expect(out.workerLimited).toEqual(["b"]);
+    expect(out.updated).toEqual(["b"]);
+    expect(out.updatedOrOpen).toEqual(["b", "c"]);
+  });
+
+  it("lists one type of event across more tickets than D1 binds in one statement", async () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `t${i}`);
+    const out = await run(
+      Effect.gen(function* () {
+        yield* seeded;
+        const repo = yield* TicketRepository;
+        for (const id of ids) {
+          yield* repo.insert(ticket({ id }));
+          yield* repo.appendEvent(event({ id: `${id}-c`, ticketId: id, type: "created" }));
+          yield* repo.appendEvent(event({ id: `${id}-x`, ticketId: id, createdAt: T0 }));
+        }
+        yield* repo.appendEvent(
+          event({ id: "t7-c2", ticketId: "t7", type: "created", createdAt: T2 }),
+        );
+        return (yield* repo.listEventsOfType([...ids, "nope"], "created")).map((e) => e.id);
+      }),
+    );
+    expect(out).toHaveLength(201);
+    expect(new Set(out)).toEqual(new Set([...ids.map((id) => `${id}-c`), "t7-c2"]));
+    expect(out.indexOf("t7-c")).toBeLessThan(out.indexOf("t7-c2"));
+  });
+
+  it("dashboard reads search an index instead of scanning the table", async () => {
+    const statements: Array<{ sql: string; params: unknown[] }> = [];
+    const sqlite = new Database(":memory:");
+    const db = drizzle({
+      client: sqlite,
+      logger: { logQuery: (sql, params) => void statements.push({ sql, params }) },
+    });
+    migrate(db, { migrationsFolder: new URL("../../migrations", import.meta.url).pathname });
+    statements.length = 0;
+    await run(
+      Effect.gen(function* () {
+        const repo = yield* TicketRepository;
+        yield* repo.listUpdatedSince(T0, ["open", "assigned"]);
+        yield* repo.listUpdatedSince(T0, []);
+        yield* repo.listByProject("p1");
+        yield* repo.listByWorker("w1", 50);
+        yield* repo.listEventsSince(T0, 200);
+        yield* repo.listEventsOfType(["t1"], "created");
+      }),
+      db as unknown as ReturnType<typeof makeDb>,
+    );
+    const plans = statements.map(({ sql, params }) =>
+      (
+        sqlite.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(params as never[])) as Array<{
+          detail: string;
+        }>
+      )
+        .map((row) => row.detail)
+        .join(" | "),
+    );
+    expect(plans).toHaveLength(6);
+    for (const plan of plans) expect(plan).not.toMatch(/\bSCAN\b/);
+  });
 });
 
 describe("MemoryRepository", () => {

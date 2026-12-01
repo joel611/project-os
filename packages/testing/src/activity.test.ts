@@ -71,6 +71,17 @@ describe("readActivity", () => {
           payload: { channelType: "email", sender: { id: "p@acme.co", email: "p@acme.co" } },
           createdAt: T0,
         });
+        // A second `created` event does not change where the ticket came from.
+        yield* tickets.appendEvent({
+          id: "e1b",
+          ticketId: "fresh",
+          type: "created",
+          actor: "coordinator",
+          actorId: null,
+          body: "again",
+          payload: { channelType: "discord", sender: { id: "u1", name: "Ada" } },
+          createdAt: T0,
+        });
         yield* tickets.insert(ticket("stale-live", { updatedAt: OLD }));
         yield* tickets.appendEvent({
           id: "e2",
@@ -92,7 +103,7 @@ describe("readActivity", () => {
       ["fresh", "email", "email"],
       ["stale-live", null, "email"],
     ]);
-    expect(feed.events.map((e) => e.id)).toEqual(["e1"]);
+    expect(feed.events.map((e) => e.id)).toEqual(["e1", "e1b"]);
     expect(feed.workers).toMatchObject([{ id: "w1", status: "online" }]);
   });
 

@@ -21,10 +21,10 @@ export const ACTIVITY_EVENT_LIMIT = 200;
 /** Without `since`, the first read looks back this far. */
 export const ACTIVITY_LOOKBACK_MS = 15 * 60_000;
 
+const IN_FLIGHT = TICKET_STATUSES.filter((s) => !isTerminal(s));
+
 const decodeOrigin = Schema.decodeUnknownOption(TicketOrigin);
-const originOf = (events: ReadonlyArray<TicketEvent>): TicketOrigin | null => {
-  const created = events.find((e) => e.type === "created");
-  if (!created) return null;
+const originOf = (created: TicketEvent): TicketOrigin | null => {
   const origin = decodeOrigin(created.payload);
   return origin._tag === "Some" ? origin.value : null;
 };
@@ -41,9 +41,17 @@ export const readActivity = (input: { readonly since?: string; readonly staleAft
     const workers = yield* WorkerRepository;
     const from = input.since ?? new Date(now.getTime() - ACTIVITY_LOOKBACK_MS).toISOString();
 
-    const changed = (yield* tickets.listByStatus(TICKET_STATUSES)).filter(
-      (t) => t.updatedAt >= from || (input.since === undefined && !isTerminal(t.status)),
+    const changed = yield* tickets.listUpdatedSince(
+      from,
+      input.since === undefined ? IN_FLIGHT : [],
     );
+    const origins = new Map<string, TicketOrigin | null>();
+    for (const created of yield* tickets.listEventsOfType(
+      changed.map((t) => t.id),
+      "created",
+    )) {
+      if (!origins.has(created.ticketId)) origins.set(created.ticketId, originOf(created));
+    }
     const replyChannels = new Map<string, ChannelType | null>();
     const replyChannelOf = (projectId: string) =>
       Effect.gen(function* () {
@@ -57,10 +65,11 @@ export const readActivity = (input: { readonly since?: string; readonly staleAft
         return channel;
       });
     const views = yield* Effect.forEach(changed, (t) =>
-      Effect.gen(function* () {
-        const events = yield* tickets.listEvents(t.id).pipe(Effect.orDie);
-        return { ...t, origin: originOf(events), replyChannel: yield* replyChannelOf(t.projectId) };
-      }),
+      Effect.map(replyChannelOf(t.projectId), (replyChannel) => ({
+        ...t,
+        origin: origins.get(t.id) ?? null,
+        replyChannel,
+      })),
     );
 
     const feed: ActivityFeed = {

@@ -1,4 +1,4 @@
-import { ProjectSourceType, TICKET_STATUSES, TicketStatus } from "@project-os/contracts";
+import { ProjectSourceType, TicketStatus } from "@project-os/contracts";
 import {
   addSource,
   updateProject as updateProjectUseCase,
@@ -114,11 +114,7 @@ export const getWorker = (workerId: string, staleAfterMs: number) =>
   Effect.gen(function* () {
     const now = yield* Effect.flatMap(Clock, (c) => c.now);
     const worker = yield* (yield* WorkerRepository).get(workerId);
-    const all = yield* (yield* TicketRepository).listByStatus(TICKET_STATUSES);
-    const tickets = all
-      .filter((t) => t.workerId === workerId)
-      .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, WORKER_TICKET_LIMIT);
+    const tickets = yield* (yield* TicketRepository).listByWorker(workerId, WORKER_TICKET_LIMIT);
     return { worker: { ...worker, status: workerStatus(worker, now, staleAfterMs) }, tickets };
   });
 
@@ -137,6 +133,5 @@ export const unlinkSource = (projectId: string, sourceId: string) =>
 export const listProjectTickets = (projectId: string) =>
   Effect.gen(function* () {
     yield* (yield* ProjectRepository).get(projectId);
-    const all = yield* (yield* TicketRepository).listByStatus(TICKET_STATUSES);
-    return all.filter((t) => t.projectId === projectId);
+    return yield* (yield* TicketRepository).listByProject(projectId);
   });

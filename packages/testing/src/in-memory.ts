@@ -76,6 +76,11 @@ import { Effect, Layer } from "effect";
 const byKey = <A>(items: Iterable<A>, key: (a: A) => string): A[] =>
   [...items].sort((a, b) => key(a).localeCompare(key(b)));
 
+const binary = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** SQLite's ticket list order: status, then worker (none first), then insertion. */
+const byStatus = (list: Ticket[]): Ticket[] =>
+  list.sort((a, b) => binary(a.status, b.status) || binary(a.workerId ?? "", b.workerId ?? ""));
+
 export const TicketRepositoryInMemory = Layer.sync(TicketRepository, () => {
   const tickets = new Map<string, Ticket>();
   const events = new Map<string, TicketEvent[]>();
@@ -160,6 +165,29 @@ export const TicketRepositoryInMemory = Layer.sync(TicketRepository, () => {
           [...events.values()].flat().filter((e) => e.createdAt >= since),
           (e) => e.createdAt,
         ).slice(-limit),
+      ),
+    listUpdatedSince: (since, alsoStatuses) =>
+      Effect.sync(() =>
+        byStatus(
+          [...tickets.values()].filter(
+            (t) => t.updatedAt >= since || alsoStatuses.includes(t.status),
+          ),
+        ),
+      ),
+    listEventsOfType: (ticketIds, type) =>
+      Effect.sync(() =>
+        ticketIds.flatMap((id) => (events.get(id) ?? []).filter((e) => e.type === type)),
+      ),
+    listByProject: (projectId) =>
+      Effect.sync(() => byStatus([...tickets.values()].filter((t) => t.projectId === projectId))),
+    listByWorker: (workerId, limit) =>
+      Effect.sync(() =>
+        byKey(
+          [...tickets.values()].filter((t) => t.workerId === workerId),
+          (t) => t.createdAt,
+        )
+          .reverse()
+          .slice(0, limit),
       ),
   };
 });
