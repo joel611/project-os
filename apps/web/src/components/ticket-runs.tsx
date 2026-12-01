@@ -2,7 +2,7 @@ import type { Run, RunEventType, Ticket } from "@project-os/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Download } from "lucide-react";
 import { useMemo, useState } from "react";
-import { api, describeError } from "@/api";
+import { api, describeError, type RunTranscriptView } from "@/api";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import {
   filterRunEvents,
   formatBytes,
+  readNewChunks,
   relativeTime,
   RUN_EVENT,
   RUN_STATUS,
@@ -30,9 +31,14 @@ const EVENT_TEXT_TONE: Readonly<Record<string, string>> = {
 };
 
 const Transcript = ({ run, live }: { run: Run; live: boolean }) => {
+  const qc = useQueryClient();
+  const key = ["ticket-run", run.ticketId, run.id];
   const transcript = useQuery({
-    queryKey: ["ticket-run", run.ticketId, run.id],
-    queryFn: () => api.ticketRun(run.ticketId, run.id),
+    queryKey: key,
+    queryFn: () =>
+      readNewChunks(qc.getQueryData<RunTranscriptView>(key), (from) =>
+        api.ticketRun(run.ticketId, run.id, from),
+      ),
     // A running session keeps adding events; a finished one is fixed.
     refetchInterval: live ? LIVE_MS : false,
   });

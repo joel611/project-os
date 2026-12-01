@@ -719,9 +719,16 @@ export const httpRoutes = ({
         toResult(listTicketRuns(params.id, person).pipe(Effect.map((runs) => ({ runs })))),
       ),
     )
-    .get("/tickets/:id/runs/:runId", ({ params, request, set }) =>
-      forTicket(request, set, (person) => toResult(readTicketRun(params.id, params.runId, person))),
-    )
+    .get("/tickets/:id/runs/:runId", ({ params, query, request, set }) => {
+      const from = query.from === undefined ? 0 : Number(query.from);
+      if (!Number.isSafeInteger(from) || from < 0) {
+        set.status = 400;
+        return { error: "from must be a chunk number, 0 or more" };
+      }
+      return forTicket(request, set, (person) =>
+        toResult(readTicketRun(params.id, params.runId, person, from)),
+      );
+    })
     .post("/tickets/:id/runs/:runId/stop", async ({ params, request, set }) => {
       const caller = (await access.caller(request)) as Extract<Caller, { kind: "user" }>;
       return reply(

@@ -50,7 +50,11 @@ const TicketDetail = Schema.Struct({
 export type TicketDetail = typeof TicketDetail.Type;
 
 const TicketRuns = Schema.Struct({ runs: Schema.Array(Run) });
-const RunTranscriptView = Schema.Struct({ run: Run, events: Schema.Array(RunEvent) });
+const RunTranscriptView = Schema.Struct({
+  run: Run,
+  fromSeq: Schema.optionalKey(Schema.Finite),
+  events: Schema.Array(RunEvent),
+});
 export type RunTranscriptView = typeof RunTranscriptView.Type;
 
 export interface SourcePatch {
@@ -225,8 +229,11 @@ export const makeApi = (
       get(`/projects/${id(projectId)}/audit${auditSearch(query)}`, AuditPage),
     ticket: (ticketId: string) => get(`/tickets/${id(ticketId)}`, TicketDetail),
     ticketRuns: (ticketId: string) => get(`/tickets/${id(ticketId)}/runs`, TicketRuns),
-    ticketRun: (ticketId: string, runId: string) =>
-      get(`/tickets/${id(ticketId)}/runs/${id(runId)}`, RunTranscriptView),
+    ticketRun: (ticketId: string, runId: string, from = 0) =>
+      get(
+        `/tickets/${id(ticketId)}/runs/${id(runId)}${from > 0 ? `?from=${from}` : ""}`,
+        RunTranscriptView,
+      ),
     stopRun: (ticketId: string, runId: string) =>
       send(`/tickets/${id(ticketId)}/runs/${id(runId)}/stop`, Run, { method: "POST" }),
     continueTicket: (ticketId: string) =>

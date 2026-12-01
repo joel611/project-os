@@ -306,25 +306,39 @@ export const listTicketRuns = (ticketId: string, requester?: Requester) =>
     return yield* (yield* RunRepository).listByTicket(ticketId);
   });
 
-/** One run with its transcript, under the same access rule as `listTicketRuns`. */
-export const readTicketRun = (ticketId: string, runId: string, requester?: Requester) =>
+/** Chunks read from file storage at once. */
+const CHUNK_READS = 8;
+
+/**
+ * One run with its transcript from chunk `fromSeq` on, under the same access rule as
+ * `listTicketRuns`. An expired run has no events.
+ */
+export const readTicketRun = (
+  ticketId: string,
+  runId: string,
+  requester?: Requester,
+  fromSeq = 0,
+) =>
   Effect.gen(function* () {
     yield* listTicketRuns(ticketId, requester);
     const run = yield* (yield* RunRepository).get(runId);
     if (!run || run.ticketId !== ticketId) return yield* new RunNotFound({ runId });
     const store = yield* AssetStore;
-    const events: RunEvent[] = [];
-    if (!run.expired) {
-      for (let seq = 0; seq < run.nextSeq; seq++) {
-        const object = yield* store.get(runChunkKey(ticketId, runId, seq));
-        if (!object) continue;
-        const text = decoder.decode(
-          yield* Effect.promise(() => new Response(object.body).arrayBuffer()),
-        );
-        events.push(...parseChunk(text));
-      }
-    }
-    return { run, events } satisfies RunTranscript;
+    const seqs = run.expired
+      ? []
+      : Array.from({ length: Math.max(0, run.nextSeq - fromSeq) }, (_, i) => fromSeq + i);
+    const chunks = yield* Effect.forEach(
+      seqs,
+      (seq) =>
+        Effect.gen(function* () {
+          const object = yield* store.get(runChunkKey(ticketId, runId, seq));
+          if (!object) return [];
+          const bytes = yield* Effect.promise(() => new Response(object.body).arrayBuffer());
+          return parseChunk(decoder.decode(bytes));
+        }),
+      { concurrency: CHUNK_READS },
+    );
+    return { run, fromSeq, events: chunks.flat() } satisfies RunTranscript;
   });
 
 /** Deletes transcripts older than the window (their summaries stay). Returns how many. */

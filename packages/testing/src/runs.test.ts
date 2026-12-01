@@ -81,7 +81,9 @@ describe("run logs", () => {
           chunk(1, [ev("b")], { finished: { exitCode: 0 } }),
         );
         const read = yield* readTicketRun("t1", "run-00000001");
-        return { done, read };
+        const rest = yield* readTicketRun("t1", "run-00000001", undefined, 1);
+        const none = yield* readTicketRun("t1", "run-00000001", undefined, 2);
+        return { done, read, rest, none };
       }),
     );
     expect(out.done).toMatchObject({
@@ -92,6 +94,8 @@ describe("run logs", () => {
       nextSeq: 2,
     });
     expect(out.read.events.map((e) => e.text)).toEqual(["a", "boom", "b"]);
+    expect(out.rest).toMatchObject({ fromSeq: 1, events: [{ text: "b" }] });
+    expect(out.none.events).toEqual([]);
   });
 
   it("stores a resent chunk once and refuses a gap", async () => {
@@ -154,10 +158,15 @@ describe("run logs", () => {
           maxBytes: 3_000,
         });
         yield* ingestRun("t1", { id: "w1" }, chunk(2, [ev("later")]), { maxBytes: 3_000 });
-        return { second, read: yield* readTicketRun("t1", "run-00000001") };
+        return {
+          second,
+          read: yield* readTicketRun("t1", "run-00000001"),
+          after: yield* readTicketRun("t1", "run-00000001", undefined, second.nextSeq),
+        };
       }),
     );
     expect(out.second.truncated).toBe(true);
+    expect(out.after.events).toEqual([]);
     expect(out.read.events.map((e) => e.text)).toEqual([
       "x".repeat(2_000),
       expect.stringContaining("limit per run was reached"),

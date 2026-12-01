@@ -315,6 +315,23 @@ describe("run logs", () => {
     expect(await (await upload(owner.secret, chunk(1))).json()).toMatchObject({ nextSeq: 2 });
     const { runs } = await operatorRuns(adaTicket);
     expect(runs[0]).toMatchObject({ eventCount: 2, status: "running" });
+
+    // A reader that has the first chunk asks for the rest only.
+    const read = (from: string) =>
+      stack.json("GET", `/tickets/${adaTicket}/runs/run-aaaaaaaa${from}`) as Promise<{
+        fromSeq: number;
+        events: Array<{ text: string }>;
+      }>;
+    const texts = (body: { events: Array<{ text: string }> }) => body.events.map((e) => e.text);
+    expect(texts(await read(""))).toEqual(["line 0", "line 1"]);
+    const rest = await read("?from=1");
+    expect(rest.fromSeq).toBe(1);
+    expect(texts(rest)).toEqual(["line 1"]);
+    expect(texts(await read("?from=2"))).toEqual([]);
+    const bad = await fetch(`${stack.url}/tickets/${adaTicket}/runs/run-aaaaaaaa?from=-1`, {
+      headers: { authorization: `Bearer ${stack.operatorToken}` },
+    });
+    expect(bad.status).toBe(400);
   });
 
   it("keeps a sandbox session's output as a run, masking the session's own tokens", async () => {
