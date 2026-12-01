@@ -119,6 +119,26 @@ export class TicketRepository extends Context.Service<
       since: string,
       limit: number,
     ) => Effect.Effect<ReadonlyArray<TicketEvent>>;
+    /**
+     * Tickets with `updatedAt >= since`, plus every ticket in one of `alsoStatuses`. Ordered
+     * like `listByProject`.
+     */
+    readonly listUpdatedSince: (
+      since: string,
+      alsoStatuses: ReadonlyArray<TicketStatus>,
+    ) => Effect.Effect<ReadonlyArray<Ticket>>;
+    /** The events of one type on these tickets, each ticket's oldest first. */
+    readonly listEventsOfType: (
+      ticketIds: ReadonlyArray<string>,
+      type: TicketEvent["type"],
+    ) => Effect.Effect<ReadonlyArray<TicketEvent>>;
+    /** A project's tickets, by status, then worker, then insertion. */
+    readonly listByProject: (projectId: string) => Effect.Effect<ReadonlyArray<Ticket>>;
+    /** The newest `limit` tickets this worker has held, newest `createdAt` first. */
+    readonly listByWorker: (
+      workerId: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<Ticket>>;
   }
 >()("@project-os/core/TicketRepository") {}
 

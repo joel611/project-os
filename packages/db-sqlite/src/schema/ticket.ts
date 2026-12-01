@@ -32,5 +32,7 @@ export const tickets = sqliteTable(
   (t) => [
     index("tickets_status_worker_idx").on(t.status, t.workerId),
     index("tickets_project_idx").on(t.projectId),
+    index("tickets_worker_created_idx").on(t.workerId, t.createdAt),
+    index("tickets_updated_idx").on(t.updatedAt),
   ],
 );

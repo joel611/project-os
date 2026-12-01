@@ -26,5 +26,8 @@ export const ticketEvents = sqliteTable(
     payload: text("payload", { mode: "json" }),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("ticket_events_ticket_idx").on(t.ticketId, t.createdAt)],
+  (t) => [
+    index("ticket_events_ticket_idx").on(t.ticketId, t.createdAt),
+    index("ticket_events_created_idx").on(t.createdAt),
+  ],
 );
