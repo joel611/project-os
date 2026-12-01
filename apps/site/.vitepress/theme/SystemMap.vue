@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 // Simplified home-page schematic in the dashboard's "Schematic" style: channels -> Coordinator -> workers.
 // Two looping stories: a Discord question answered by a cloud worker, an email answered by a local worker.
-type Hop = { id: string; rev?: boolean; label: string };
+type Source = "drive" | "github" | "clickup";
+type Hop = { id: string; rev?: boolean; label: string; tone?: "read" | "data" };
 type Step = {
   caption: string;
   stage: string;
@@ -13,13 +14,15 @@ type Step = {
   waiting: number;
   pill: string;
   ramp?: boolean;
+  ms?: number;
   done?: boolean;
-  tone?: "msg" | "ticket" | "reply";
+  tone?: "msg" | "ticket" | "reply" | "read" | "data";
 };
 type Scenario = {
   title: string;
   channel: "discord" | "email";
   worker: "cloud" | "local";
+  sources: Source[];
   ticket: string;
   steps: Step[];
 };
@@ -29,9 +32,28 @@ const EDGES: Record<string, string> = {
   email: "M158 200 C204 200 204 160 250 160",
   cloud: "M510 120 C555 120 555 80 600 80",
   local: "M510 160 C555 160 555 200 600 200",
+  // Read-only sources sit above the Coordinator; edges run source -> Coordinator.
+  drive: "M210 -26 C210 10 290 4 290 40",
+  github: "M380 -26 L380 40",
+  clickup: "M550 -26 C550 10 470 4 470 40",
 };
 
-const story = (channel: "discord" | "email", worker: "cloud" | "local", id: string): Step[] => [
+const SOURCES: Record<
+  Source,
+  { name: string; sub: string; data: string; x: number; color: string }
+> = {
+  drive: { name: "Google Drive", sub: "read-only", data: "files", x: 135, color: "#1a73e8" },
+  github: { name: "GitHub", sub: "read-only", data: "issues", x: 305, color: "#24292f" },
+  clickup: { name: "ClickUp", sub: "read-only", data: "tasks", x: 475, color: "#7b68ee" },
+};
+const sourceIds = Object.keys(SOURCES) as Source[];
+
+const story = (
+  channel: "discord" | "email",
+  worker: "cloud" | "local",
+  id: string,
+  sources: Source[],
+): Step[] => [
   {
     caption:
       channel === "discord"
@@ -72,14 +94,18 @@ const story = (channel: "discord" | "email", worker: "cloud" | "local", id: stri
     tone: "ticket",
   },
   {
-    caption: "The worker does the job and reads Project Memory through MCP.",
+    caption: `The worker does the job. It reads ${sources.map((s) => SOURCES[s].name).join(" and ")} through the Coordinator, read-only, and Project Memory through MCP.`,
     stage: `${id} in progress`,
-    hops: [],
-    nodes: [worker],
+    hops: sources.flatMap((s): Hop[] => [
+      { id: s, rev: true, label: "read", tone: "read" },
+      { id: s, label: SOURCES[s].data, tone: "data" },
+    ]),
+    nodes: [worker, "coord", ...sources],
     chips: ["memory"],
     waiting: 0,
     pill: "in_progress",
     ramp: true,
+    ms: 1400 + sources.length * 1800,
   },
   {
     caption: "It reports back. The result and new facts land in the ticket and Project Memory.",
@@ -110,14 +136,16 @@ const scenarios: Scenario[] = [
     channel: "discord",
     worker: "cloud",
     ticket: "T-142",
-    steps: story("discord", "cloud", "T-142"),
+    sources: ["drive"],
+    steps: story("discord", "cloud", "T-142", ["drive"]),
   },
   {
     title: "An email, answered by a local worker",
     channel: "email",
     worker: "local",
     ticket: "T-143",
-    steps: story("email", "local", "T-143"),
+    sources: ["github", "clickup"],
+    steps: story("email", "local", "T-143", ["github", "clickup"]),
   },
 ];
 
@@ -163,7 +191,7 @@ const place = () => {
   const part = Math.min(1, Math.max(0, progress.value * n - slot));
   const eased = part < 0.5 ? 2 * part * part : 1 - (-2 * part + 2) ** 2 / 2;
   const pt = el.getPointAtLength((hop.rev ? 1 - eased : eased) * el.getTotalLength());
-  const tone = hop.rev && step.tone === "reply" ? "reply" : (step.tone ?? "ping");
+  const tone = hop.tone ?? (hop.rev && step.tone === "reply" ? "reply" : (step.tone ?? "ping"));
   packet.value = { x: pt.x, y: pt.y, label: hop.label, tone };
 };
 
@@ -173,7 +201,7 @@ const tick = (now: number) => {
   const dt = last ? now - last : 0;
   last = now;
   if (playing.value) {
-    progress.value += dt / STEP_MS;
+    progress.value += dt / (current.value.step.ms ?? STEP_MS);
     if (progress.value >= 1) {
       progress.value = 0;
       index.value = (index.value + 1) % flat.length;
@@ -224,139 +252,156 @@ const chips = [
 <template>
   <section class="sysmap" aria-label="How project-os works, animated">
     <div class="sysmap-frame">
-      <svg viewBox="0 0 760 290" role="img" aria-labelledby="sysmap-title sysmap-desc">
+      <svg viewBox="0 0 760 386" role="img" aria-labelledby="sysmap-title sysmap-desc">
         <title id="sysmap-title">How project-os works</title>
         <desc id="sysmap-desc">
           A looping story. A question arrives from Discord or email. The Coordinator classifies it,
-          opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the
-          ticket, does the job and reports back. The Coordinator sends the answer to the same
-          channel.
+          opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the ticket
+          and does the job, reading Google Drive, GitHub or ClickUp read-only through the
+          Coordinator, then reports back. The Coordinator sends the answer to the same channel.
         </desc>
         <defs>
           <pattern id="sm-dots" width="22" height="22" patternUnits="userSpaceOnUse">
             <circle cx="1" cy="1" r="1" class="sm-dot" />
           </pattern>
         </defs>
-        <rect width="760" height="290" class="sm-bg" />
-        <rect width="760" height="290" fill="url(#sm-dots)" />
+        <rect width="760" height="386" class="sm-bg" />
+        <rect width="760" height="386" fill="url(#sm-dots)" />
+        <g transform="translate(0 96)">
+          <path
+            v-for="(d, id) in EDGES"
+            :key="id"
+            :ref="(el) => el && paths.set(id, el as SVGPathElement)"
+            :d="d"
+            class="sm-edge"
+            :class="{ hot: hotEdges.has(id) }"
+          />
 
-        <path
-          v-for="(d, id) in EDGES"
-          :key="id"
-          :ref="(el) => el && paths.set(id, el as SVGPathElement)"
-          :d="d"
-          class="sm-edge"
-          :class="{ hot: hotEdges.has(id) }"
-        />
-
-        <!-- Channels -->
-        <g class="sm-card" :class="{ on: isActive('discord') }">
-          <rect x="8" y="48" width="150" height="64" rx="10" />
-          <rect x="20" y="64" width="32" height="32" rx="8" class="sm-tile discord" />
-          <g class="sm-icon white" transform="translate(27 71) scale(0.75)">
-            <path :d="ICON.discord" />
-          </g>
-          <text x="64" y="77" class="sm-title">Discord</text>
-          <text x="64" y="93" class="sm-sub">channels</text>
-        </g>
-        <g class="sm-card" :class="{ on: isActive('email') }">
-          <rect x="8" y="168" width="150" height="64" rx="10" />
-          <rect x="20" y="184" width="32" height="32" rx="8" class="sm-tile email" />
-          <g class="sm-icon white" transform="translate(27 191) scale(0.75)">
-            <path :d="ICON.email" />
-          </g>
-          <text x="64" y="197" class="sm-title">Email</text>
-          <text x="64" y="213" class="sm-sub">inbox</text>
-        </g>
-
-        <!-- Coordinator -->
-        <g class="sm-card coord" :class="{ on: isActive('coord') }">
-          <rect x="250" y="40" width="260" height="200" rx="14" />
-          <rect x="266" y="56" width="36" height="36" rx="9" class="sm-tile accent" />
-          <g class="sm-icon white" transform="translate(275 65) scale(0.75)">
-            <path :d="ICON.brain" />
-          </g>
-          <text x="312" y="72" class="sm-title big">Coordinator</text>
-          <text x="312" y="88" class="sm-sub">speaks to the outside</text>
-          <g v-for="c in chips" :key="c.id">
+          <!-- Read-only sources -->
+          <g v-for="id in sourceIds" :key="id" class="sm-card" :class="{ on: isActive(id) }">
+            <rect :x="SOURCES[id].x" y="-82" width="150" height="56" rx="10" />
             <rect
-              :x="c.x"
-              y="108"
-              :width="c.w"
-              height="22"
-              rx="6"
-              class="sm-chip"
-              :class="{ on: chipOn(c.id) }"
+              :x="SOURCES[id].x + 12"
+              y="-70"
+              width="30"
+              height="30"
+              rx="8"
+              :fill="SOURCES[id].color"
             />
-            <text :x="c.x + c.w / 2" y="123" class="sm-chiptext" :class="{ on: chipOn(c.id) }">
-              {{ c.label }}
+            <text :x="SOURCES[id].x + 27" y="-50" class="sm-glyph">{{ SOURCES[id].name[0] }}</text>
+            <text :x="SOURCES[id].x + 50" y="-56" class="sm-title">{{ SOURCES[id].name }}</text>
+            <text :x="SOURCES[id].x + 50" y="-40" class="sm-sub">{{ SOURCES[id].sub }}</text>
+          </g>
+
+          <!-- Channels -->
+          <g class="sm-card" :class="{ on: isActive('discord') }">
+            <rect x="8" y="48" width="150" height="64" rx="10" />
+            <rect x="20" y="64" width="32" height="32" rx="8" class="sm-tile discord" />
+            <g class="sm-icon white" transform="translate(27 71) scale(0.75)">
+              <path :d="ICON.discord" />
+            </g>
+            <text x="64" y="77" class="sm-title">Discord</text>
+            <text x="64" y="93" class="sm-sub">channels</text>
+          </g>
+          <g class="sm-card" :class="{ on: isActive('email') }">
+            <rect x="8" y="168" width="150" height="64" rx="10" />
+            <rect x="20" y="184" width="32" height="32" rx="8" class="sm-tile email" />
+            <g class="sm-icon white" transform="translate(27 191) scale(0.75)">
+              <path :d="ICON.email" />
+            </g>
+            <text x="64" y="197" class="sm-title">Email</text>
+            <text x="64" y="213" class="sm-sub">inbox</text>
+          </g>
+
+          <!-- Coordinator -->
+          <g class="sm-card coord" :class="{ on: isActive('coord') }">
+            <rect x="250" y="40" width="260" height="200" rx="14" />
+            <rect x="266" y="56" width="36" height="36" rx="9" class="sm-tile accent" />
+            <g class="sm-icon white" transform="translate(275 65) scale(0.75)">
+              <path :d="ICON.brain" />
+            </g>
+            <text x="312" y="72" class="sm-title big">Coordinator</text>
+            <text x="312" y="88" class="sm-sub">speaks to the outside</text>
+            <g v-for="c in chips" :key="c.id">
+              <rect
+                :x="c.x"
+                y="108"
+                :width="c.w"
+                height="22"
+                rx="6"
+                class="sm-chip"
+                :class="{ on: chipOn(c.id) }"
+              />
+              <text :x="c.x + c.w / 2" y="123" class="sm-chiptext" :class="{ on: chipOn(c.id) }">
+                {{ c.label }}
+              </text>
+            </g>
+            <line x1="266" x2="494" y1="146" y2="146" class="sm-rule" />
+            <text x="266" y="170" class="sm-stage">{{ current.step.stage }}</text>
+            <text x="266" y="192" class="sm-sub">{{ current.step.waiting }} waiting for pull</text>
+          </g>
+          <g v-if="current.step.waiting" class="sm-queue">
+            <rect x="250" y="252" width="62" height="22" rx="6" />
+            <text x="281" y="267">{{ scenario.ticket }}</text>
+          </g>
+
+          <!-- Workers -->
+          <g class="sm-card" :class="{ on: isActive('cloud') }">
+            <rect x="600" y="30" width="152" height="100" rx="10" />
+            <rect x="612" y="42" width="30" height="30" rx="8" class="sm-tile soft" />
+            <g class="sm-icon" transform="translate(618.5 48.5) scale(0.7)">
+              <path :d="ICON.cloud" />
+            </g>
+            <text x="652" y="61" class="sm-title">Cloud worker</text>
+            <text x="612" y="88" class="sm-sub">Cloudflare / Boat.dev</text>
+            <rect
+              x="612"
+              y="96"
+              width="80"
+              height="18"
+              rx="9"
+              class="sm-pill"
+              :class="`st-${cloud.pill}`"
+            />
+            <text x="652" y="109" class="sm-pilltext" :class="`st-${cloud.pill}`">
+              {{ cloud.pill }}
             </text>
+            <rect x="612" y="120" width="128" height="4" rx="2" class="sm-track" />
+            <rect x="612" y="120" :width="128 * cloud.progress" height="4" rx="2" class="sm-prog" />
           </g>
-          <line x1="266" x2="494" y1="146" y2="146" class="sm-rule" />
-          <text x="266" y="170" class="sm-stage">{{ current.step.stage }}</text>
-          <text x="266" y="192" class="sm-sub">{{ current.step.waiting }} waiting for pull</text>
-        </g>
-        <g v-if="current.step.waiting" class="sm-queue">
-          <rect x="250" y="252" width="62" height="22" rx="6" />
-          <text x="281" y="267">{{ scenario.ticket }}</text>
-        </g>
+          <g class="sm-card" :class="{ on: isActive('local') }">
+            <rect x="600" y="150" width="152" height="100" rx="10" />
+            <rect x="612" y="162" width="30" height="30" rx="8" class="sm-tile soft" />
+            <g class="sm-icon" transform="translate(618.5 168.5) scale(0.7)">
+              <path :d="ICON.laptop" />
+            </g>
+            <text x="652" y="181" class="sm-title">Local worker</text>
+            <text x="612" y="208" class="sm-sub">Claude / Codex / pi</text>
+            <rect
+              x="612"
+              y="216"
+              width="80"
+              height="18"
+              rx="9"
+              class="sm-pill"
+              :class="`st-${local.pill}`"
+            />
+            <text x="652" y="229" class="sm-pilltext" :class="`st-${local.pill}`">
+              {{ local.pill }}
+            </text>
+            <rect x="612" y="240" width="128" height="4" rx="2" class="sm-track" />
+            <rect x="612" y="240" :width="128 * local.progress" height="4" rx="2" class="sm-prog" />
+          </g>
 
-        <!-- Workers -->
-        <g class="sm-card" :class="{ on: isActive('cloud') }">
-          <rect x="600" y="30" width="152" height="100" rx="10" />
-          <rect x="612" y="42" width="30" height="30" rx="8" class="sm-tile soft" />
-          <g class="sm-icon" transform="translate(618.5 48.5) scale(0.7)">
-            <path :d="ICON.cloud" />
+          <g
+            v-if="packet"
+            class="sm-packet"
+            :class="`tone-${packet.tone}`"
+            :transform="`translate(${packet.x} ${packet.y})`"
+          >
+            <rect x="-26" y="-11" width="52" height="22" rx="11" />
+            <text y="4">{{ packet.label }}</text>
           </g>
-          <text x="652" y="61" class="sm-title">Cloud worker</text>
-          <text x="612" y="88" class="sm-sub">Cloudflare / Boat.dev</text>
-          <rect
-            x="612"
-            y="96"
-            width="80"
-            height="18"
-            rx="9"
-            class="sm-pill"
-            :class="`st-${cloud.pill}`"
-          />
-          <text x="652" y="109" class="sm-pilltext" :class="`st-${cloud.pill}`">
-            {{ cloud.pill }}
-          </text>
-          <rect x="612" y="120" width="128" height="4" rx="2" class="sm-track" />
-          <rect x="612" y="120" :width="128 * cloud.progress" height="4" rx="2" class="sm-prog" />
-        </g>
-        <g class="sm-card" :class="{ on: isActive('local') }">
-          <rect x="600" y="150" width="152" height="100" rx="10" />
-          <rect x="612" y="162" width="30" height="30" rx="8" class="sm-tile soft" />
-          <g class="sm-icon" transform="translate(618.5 168.5) scale(0.7)">
-            <path :d="ICON.laptop" />
-          </g>
-          <text x="652" y="181" class="sm-title">Local worker</text>
-          <text x="612" y="208" class="sm-sub">Claude / Codex / pi</text>
-          <rect
-            x="612"
-            y="216"
-            width="80"
-            height="18"
-            rx="9"
-            class="sm-pill"
-            :class="`st-${local.pill}`"
-          />
-          <text x="652" y="229" class="sm-pilltext" :class="`st-${local.pill}`">
-            {{ local.pill }}
-          </text>
-          <rect x="612" y="240" width="128" height="4" rx="2" class="sm-track" />
-          <rect x="612" y="240" :width="128 * local.progress" height="4" rx="2" class="sm-prog" />
-        </g>
-
-        <g
-          v-if="packet"
-          class="sm-packet"
-          :class="`tone-${packet.tone}`"
-          :transform="`translate(${packet.x} ${packet.y})`"
-        >
-          <rect x="-26" y="-11" width="52" height="22" rx="11" />
-          <text y="4">{{ packet.label }}</text>
         </g>
       </svg>
     </div>
@@ -480,6 +525,11 @@ text {
 .sm-tile {
   stroke: none;
 }
+.sm-glyph {
+  font-weight: 700;
+  fill: #fff;
+  text-anchor: middle;
+}
 .sm-tile.discord {
   fill: #5865d8;
 }
@@ -585,6 +635,9 @@ text {
   fill: #1d8fa3;
 }
 .sm-packet.tone-reply rect {
+  fill: #2e9b5f;
+}
+.sm-packet.tone-data rect {
   fill: #2e9b5f;
 }
 .sm-packet.tone-msg rect {
