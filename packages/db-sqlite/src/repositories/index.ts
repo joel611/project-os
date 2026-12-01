@@ -5,6 +5,7 @@ import {
   MemoryRepository,
   ProjectRepository,
   ProjectSourceRepository,
+  PullRequestChecks,
   RunRepository,
   SkillRepository,
   TicketRepository,
@@ -18,6 +19,7 @@ import { makeAuditLogRepository } from "./audit-log.ts";
 import { makeMemoryRepository } from "./memory.ts";
 import { makeProjectRepository } from "./project.ts";
 import { makeProjectSourceRepository } from "./project-source.ts";
+import { makePullRequestCheckRepository } from "./pull-request-check.ts";
 import { makeRunRepository } from "./run.ts";
 import { makeSkillRepository } from "./skill.ts";
 import { makeTicketRepository } from "./ticket.ts";
@@ -39,6 +41,7 @@ export const SqliteRepositories = Layer.unwrap(
       Layer.succeed(SkillRepository, makeSkillRepository(db)),
       Layer.succeed(RunRepository, makeRunRepository(db)),
       Layer.succeed(EmailRepository, makeEmailRepository(db)),
+      Layer.succeed(PullRequestChecks, makePullRequestCheckRepository(db)),
     ),
   ),
 );
