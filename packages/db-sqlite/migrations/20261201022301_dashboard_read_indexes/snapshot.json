@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "7f6650fa-a1ac-4350-94df-1f340f383943",
   "prevIds": [
-    "1566c64a-79ca-47c6-b591-a17fd8457d8c"
+    "12c3893d-8b80-4540-99cf-b23ed4c7782d"
   ],
   "ddl": [
     {
@@ -2037,6 +2037,16 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "email_mailboxes",
+      "name": "create_tasks",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },

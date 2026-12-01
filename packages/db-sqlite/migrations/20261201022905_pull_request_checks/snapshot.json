@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "e98196fc-1714-4b33-b71d-551cb7cab5d1",
   "prevIds": [
-    "12c3893d-8b80-4540-99cf-b23ed4c7782d"
+    "7f6650fa-a1ac-4350-94df-1f340f383943"
   ],
   "ddl": [
     {
@@ -2359,6 +2359,38 @@
       "entityType": "indexes"
     },
     {
+      "table": "tickets",
+      "name": "tickets_worker_created_idx",
+      "columns": [
+        {
+          "value": "worker_id",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "tickets",
+      "name": "tickets_updated_idx",
+      "columns": [
+        {
+          "value": "updated_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "ticket_events",
       "name": "ticket_events_ticket_idx",
       "columns": [
@@ -2366,6 +2398,20 @@
           "value": "ticket_id",
           "isExpression": false
         },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "ticket_events",
+      "name": "ticket_events_created_idx",
+      "columns": [
         {
           "value": "created_at",
           "isExpression": false
