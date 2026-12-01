@@ -88,15 +88,6 @@ describe("PiAgent Durable Object", () => {
     expect(b1).toEqual({ ok: true, text: expect.stringMatching(/^call 1, history 2/) });
   });
 
-  it("sends each project reply only its instructions and its own prompt", async () => {
-    const { respond } = await boot();
-
-    await respond({ sessionId: "project:a", prompt: "one" });
-    const second = await respond({ sessionId: "project:a", prompt: "two" });
-
-    expect(second).toEqual({ ok: true, text: "call 2, history 2" });
-  });
-
   it("does not answer a re-delivered request twice", async () => {
     const { respond } = await boot();
 
@@ -105,7 +96,8 @@ describe("PiAgent Durable Object", () => {
 
     expect(again).toEqual(first);
     const next = await respond({ sessionId: "project:a", prompt: "new", requestId: "ext-2" });
-    expect(next).toEqual({ ok: true, text: expect.stringMatching(/^call 2,/) });
+    // A project reply sees only its instructions and its own prompt.
+    expect(next).toEqual({ ok: true, text: "call 2, history 2" });
   });
 
   it("runs an admin tool against the Worker's D1", async () => {
