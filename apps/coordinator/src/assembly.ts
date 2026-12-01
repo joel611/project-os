@@ -23,6 +23,7 @@ import { type AppDeps, createApp, parseOrigins } from "./app.ts";
 import { authConfigFromEnv, serviceTokenFromEnv } from "./auth-env.ts";
 import { coordinatorConfig } from "./config.ts";
 import { digestAndLog } from "./digest/index.ts";
+import { DEFAULT_EMAIL_DIGEST } from "@project-os/core";
 import { emailDigestAndLog, emailDigestEnabled, gmailEmailSource } from "./email/index.ts";
 import { heldOpen } from "./held-open.ts";
 import { checkPullRequests } from "./pull-requests.ts";
@@ -202,7 +203,9 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     job("health-sweep", healthSweep(health)),
     // A project is digested only once its chat is quiet.
     job("channel-digest", digestAndLog(channelDigestConfig(env))),
-    ...(emailDigest ? [job("email-digest", emailDigestAndLog())] : []),
+    ...(emailDigest
+      ? [job("email-digest", emailDigestAndLog({ ...DEFAULT_EMAIL_DIGEST, routing: health }))]
+      : []),
     job("pull-requests", pullRequests),
   ];
 

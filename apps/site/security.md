@@ -70,6 +70,16 @@ This is how Project OS works today, where it differs from the design above. Chec
 - Permission follows the latest follow-up. If someone else follows up on a ticket, their access applies from then on.
 - Dashboard admins can see what a worker read in its session record. Only common secret formats are masked there.
 
+### Tasks from email
+
+[Tasks from email](channels/email.md#tasks-from-email) are off until a person opts in. Once on, text written by an outside sender becomes a worker's request.
+
+- The ticket uses the access of the mailbox owner. A prompt-injection email could make the worker use that access in ways the owner did not intend, including writing data it read into the Discord thread or sending it elsewhere.
+- The only limits on the worker's actions are its instructions, the permissions of the connected accounts, and the sandbox it runs in. Keep those accounts read only, and turn on the [credential proxy](workers/cloud-sandbox.md#credential-proxy) so the sandbox does not hold the token.
+- These tickets are never placed on the owner's personal computer automatically. They can run on a shared worker.
+- Email addresses and sender details in the request are not masked.
+- A worker that repeats `@everyone` from an email pings nobody. The Discord adapter lets no message ping `@everyone`, `@here`, or a role. It pings a person only when the Coordinator names them: the mailbox owner in a new email task's channel notice, and whoever is asked to connect an account.
+
 ### Accounts and tokens
 
 - A shared credential may reach more than the person using it could on their own.

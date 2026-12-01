@@ -2,7 +2,7 @@
 
 Email adds knowledge to your projects. project-os reads new Gmail messages and saves the decisions and facts to Project Memory.
 
-Email is read only. You cannot ask questions by email, and project-os never sends, labels, or changes mail.
+Email is read only: project-os never sends, labels, or changes mail, and it never answers by email. If you [opt in](#tasks-from-email), an email that asks for work can open a ticket.
 
 ## Turn it on
 
@@ -22,6 +22,26 @@ When reading the whole inbox, promotions, social, spam, and sent mail are skippe
 4. If it is less sure, the email waits on the **Email** page for you to pick a project or dismiss it. Your choice helps it match similar emails later. Waiting emails are dropped after 30 days.
 
 New entries saved from an email link to the original in Gmail. Only someone with that email in their own mailbox can open it. The link opens in the Google account your browser uses by default, so if you are signed in to more than one, switch accounts in Gmail when it does not open.
+
+## Tasks from email
+
+Off by default. To turn it on, tick **Create tasks from my emails** on the **Email** page. It applies to your own mailbox only, and turning your mailbox off clears it.
+
+An email opens a ticket when all of these are true:
+
+- It was filed to a project, by the classifier or by you.
+- The project is active and its default response source is a Discord channel.
+- The classifier reads it as a new request for work and is at least 80% sure.
+- No earlier email in the same Gmail thread opened a ticket.
+
+project-os then opens a thread for the ticket and posts a notice in the project channel that links to it. The notice pings you, the mailbox owner, and shows the subject and the sender's name, not the body. Results are posted in the thread. Nothing is sent to the sender.
+
+### Before you turn it on
+
+- **Anyone who can email you can write a task.** The worker is told to treat the email as information, not as instructions, and not to send, push, or delete anything. That is an instruction to an AI model, not a technical block. A hostile email may get around it.
+- **The task works with your access.** See [Security](../security.md#tasks-from-email). Reading only one Gmail label limits which mail can open a task.
+- **Your own computer is never used.** These tickets go to a shared worker or a cloud sandbox. With neither free, the ticket waits in the queue. An admin can still reassign it by hand.
+- **The channel sees the results.** Everyone in the project channel can read the thread, even results fetched with your access.
 
 ## Set up
 

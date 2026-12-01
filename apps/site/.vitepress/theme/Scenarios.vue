@@ -7,6 +7,7 @@ type Scenario = {
   id: string;
   title: string;
   situation: string;
+  prerequisite?: string;
   oldWay: ChatItem[];
   newWay: ChatItem[];
 };
@@ -17,6 +18,8 @@ const scenarios: Scenario[] = [
     title: "Project managers need a developer to get answers from the code",
     situation:
       "Example: a client asks how long a PHP upgrade would take. The project manager can't read the source code, so a developer has to stop and look, often just to pass the question to a coding agent.",
+    prerequisite:
+      "The project manager has connected their email to ProjectOS and turned on tasks from email.",
     oldWay: [
       {
         from: "Client",
@@ -81,11 +84,11 @@ const scenarios: Scenario[] = [
     newWay: [
       {
         from: "Client",
-        to: "ProjectOS",
+        to: "Project manager",
         icon: "mail",
-        via: "Forwarded email",
+        via: "Email",
         text: "How long would it take to move our site to a current PHP version?",
-        busy: "Email broker is forwarding the client's email…",
+        busy: "Client is typing…",
         view: "email",
         subject: "PHP upgrade estimate",
       },
@@ -93,8 +96,8 @@ const scenarios: Scenario[] = [
         from: "ProjectOS",
         icon: "search",
         via: "",
-        text: "Checked the intent: an estimate request. Started on it without replying to the client.",
-        busy: "ProjectOS is checking the intent…",
+        text: "Triggered by the new email in the project manager's inbox. Saw an estimate request and started on it without replying to the client.",
+        busy: "ProjectOS is checking the new email…",
       },
       {
         from: "ProjectOS",

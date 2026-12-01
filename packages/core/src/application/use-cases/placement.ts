@@ -1,4 +1,4 @@
-import type { WorkerType } from "@project-os/contracts";
+import { EMAIL_TASK_INTENT, type WorkerType } from "@project-os/contracts";
 import { Effect } from "effect";
 import {
   ACTIVE_STATUSES,
@@ -115,7 +115,10 @@ const pickTarget = (request: PlaceRequest) =>
     const tickets = yield* TicketRepository;
     const staleMs = routing.workerStaleMs ?? DEFAULT_WORKER_STALE_MS;
 
-    const personal = requester ? yield* onlinePersonalDevice(requester, staleMs) : undefined;
+    // An outsider wrote an email ticket's request, so it never runs on a person's own computer.
+    const fromEmail = (yield* tickets.get(ticketId)).intent === EMAIL_TASK_INTENT;
+    const personal =
+      requester && !fromEmail ? yield* onlinePersonalDevice(requester, staleMs) : undefined;
     if (personal) {
       return {
         workerType: personal.workerType,

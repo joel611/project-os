@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import ChatWindow, { type ChatItem } from "./ChatWindow.vue";
 
-defineProps<{ title: string; situation: string; oldWay: ChatItem[]; newWay: ChatItem[] }>();
+defineProps<{
+  title: string;
+  situation: string;
+  prerequisite?: string;
+  oldWay: ChatItem[];
+  newWay: ChatItem[];
+}>();
 </script>
 
 <template>
@@ -9,6 +15,7 @@ defineProps<{ title: string; situation: string; oldWay: ChatItem[]; newWay: Chat
     <header class="scn-head">
       <h3>{{ title }}</h3>
       <p>{{ situation }}</p>
+      <p v-if="prerequisite"><strong>Prerequisite:</strong> {{ prerequisite }}</p>
     </header>
     <div class="scn-chats">
       <ChatWindow kind="old" heading="Old way" :items="oldWay" />

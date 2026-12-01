@@ -21,7 +21,9 @@ import {
 } from "../ports/index.ts";
 import { audit, COORDINATOR } from "./audit.ts";
 import { redactEmailBody } from "./email-redact.ts";
+import { createEmailTask } from "./email-task.ts";
 import { writeMemory } from "./memory.ts";
+import type { PlacementRouting } from "./placement.ts";
 
 /** `createdBy` on memory entries the Email Digest saves. */
 export const EMAIL_DIGEST_AUTHOR = "email-digest";
@@ -37,6 +39,8 @@ export interface EmailDigestConfig {
   readonly waitingRetentionMs: number;
   /** Filed emails (kept for what they teach the classifier) older than this are dropped. */
   readonly filedRetentionMs: number;
+  /** How a Ticket opened by an email finds a worker. */
+  readonly routing?: PlacementRouting;
 }
 
 export const DEFAULT_EMAIL_DIGEST: EmailDigestConfig = {
@@ -73,6 +77,7 @@ const emptyMailbox = (owner: Requester): Mailbox => ({
   owner,
   enabled: false,
   label: null,
+  createTasks: false,
   cursor: null,
   lastSyncAt: null,
   needsReconnect: false,
@@ -87,7 +92,12 @@ export class EmailLabelRequired extends Data.TaggedError("EmailLabelRequired")<{
  * Switches a person's mailbox on or off. Turning it on needs a `label` (`all`, or one Gmail label
  * id), and starts reading from now. Sent again while on, a label changes what is read.
  */
-export const setMailboxEnabled = (owner: Requester, enabled: boolean, label?: string) =>
+export const setMailboxEnabled = (
+  owner: Requester,
+  enabled: boolean,
+  label?: string,
+  createTasks?: boolean,
+) =>
   Effect.gen(function* () {
     const repo = yield* EmailRepository;
     const mailbox = (yield* repo.mailbox(owner)) ?? emptyMailbox(owner);
@@ -101,6 +111,8 @@ export const setMailboxEnabled = (owner: Requester, enabled: boolean, label?: st
       ...mailbox,
       enabled,
       label: chosen,
+      // Switching the mailbox off also withdraws the opt-in.
+      createTasks: enabled && (createTasks ?? mailbox.createTasks),
       // A fresh start: mail from before it was switched on is not read.
       ...(enabled ? { needsReconnect: false } : {}),
       ...(enabled && (!mailbox.enabled || mailbox.label === null) ? { cursor: null } : {}),
@@ -122,6 +134,7 @@ export const getMyEmail = (owner: Requester, available: boolean) =>
       available,
       enabled: mailbox?.enabled ?? false,
       label: mailbox?.label ?? null,
+      createTasks: mailbox?.createTasks ?? false,
       needsReconnect: mailbox?.needsReconnect ?? false,
       lastSyncAt: mailbox?.lastSyncAt ?? null,
       projects: projects
@@ -142,7 +155,12 @@ export const getMyEmail = (owner: Requester, available: boolean) =>
   });
 
 /** Writes what an email says to the project's memory, then drops its body. */
-const fileEmail = (email: EmailItem, projectId: string, by: EmailAssignedBy) =>
+const fileEmail = (
+  email: EmailItem,
+  projectId: string,
+  by: EmailAssignedBy,
+  routing: PlacementRouting,
+) =>
   Effect.gen(function* () {
     const repo = yield* EmailRepository;
     const project = yield* (yield* ProjectRepository).get(projectId);
@@ -195,6 +213,14 @@ const fileEmail = (email: EmailItem, projectId: string, by: EmailAssignedBy) =>
       summary: `Filed 1 email${by === "person" ? " (assigned by hand)" : ""}, saved ${points.length} to Project Memory`,
       payload: { messages: 1, saved: points.map((p) => p.title.slice(0, TITLE_MAX)), email: true },
     });
+    // Read now, not at sync start: the person may have opted out meanwhile.
+    const mailbox = yield* repo.mailbox(email.owner);
+    if (mailbox?.enabled && mailbox.createTasks) {
+      // The email is filed either way: a task that can't be opened must not undo that.
+      yield* createEmailTask({ email, projectId, routing }).pipe(
+        Effect.catchCause((cause) => Effect.logError("email task failed", cause)),
+      );
+    }
     return points.length;
   });
 
@@ -202,7 +228,12 @@ const fileEmail = (email: EmailItem, projectId: string, by: EmailAssignedBy) =>
  * A person files a waiting email under a project (`projectId`) or dismisses it (null). Only the
  * owner's own emails: anything else is `EmailNotFound`.
  */
-export const assignEmail = (owner: Requester, emailId: string, projectId: string | null) =>
+export const assignEmail = (
+  owner: Requester,
+  emailId: string,
+  projectId: string | null,
+  routing: PlacementRouting = {},
+) =>
   Effect.gen(function* () {
     const repo = yield* EmailRepository;
     const email = yield* repo.get(emailId);
@@ -213,7 +244,7 @@ export const assignEmail = (owner: Requester, emailId: string, projectId: string
       yield* repo.update(emailId, { status: "dismissed", body: "" });
       return { saved: 0 };
     }
-    return { saved: yield* fileEmail(email, projectId, "person") };
+    return { saved: yield* fileEmail(email, projectId, "person", routing) };
   });
 
 const projectChoices = Effect.gen(function* () {
@@ -309,7 +340,7 @@ const classifyAndFile = (email: EmailItem, config: EmailDigestConfig) =>
       confidence: answer.confidence,
     });
     if (answer.projectId !== null && answer.confidence >= config.threshold) {
-      yield* fileEmail(email, answer.projectId, "classifier").pipe(
+      yield* fileEmail(email, answer.projectId, "classifier", config.routing ?? {}).pipe(
         // A failed digest leaves it waiting, with the suggestion, for the person to assign.
         Effect.catchTags({
           EmailDigestFailed: (e) => Effect.logWarning(`email digest failed: ${e.message}`),

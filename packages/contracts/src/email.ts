@@ -7,6 +7,9 @@ export const GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 /** The mailbox choice that reads the whole inbox; any other value is a Gmail label id. */
 export const EMAIL_LABEL_ALL = "all";
 
+/** `intent` of a Ticket an email opened. Its text is from an outside sender. */
+export const EMAIL_TASK_INTENT = "email_request";
+
 /** A Gmail label a person may limit the digest to. */
 export const EmailLabel = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type EmailLabel = typeof EmailLabel.Type;
@@ -75,6 +78,8 @@ export const MyEmail = Schema.Struct({
   /** The Gmail link is missing or lacks the read scope: `/connect google` again. */
   needsReconnect: Schema.Boolean,
   lastSyncAt: Schema.NullOr(Timestamp),
+  /** The person opted in: an email asking for work opens a Ticket. */
+  createTasks: Schema.Boolean,
   /** Projects an email can be filed under: a member may not list projects, so they come here. */
   projects: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
   unassigned: Schema.Array(
@@ -96,6 +101,8 @@ export const SetMyEmailEnabled = Schema.Struct({
   enabled: Schema.Boolean,
   /** Required to switch on: `all`, or a Gmail label id. Sent again, it changes the label. */
   label: Schema.optionalKey(Schema.NonEmptyString),
+  /** Opt in to Tickets from email. Left out, the choice stays as it is. */
+  createTasks: Schema.optionalKey(Schema.Boolean),
 });
 export const EmailLabels = Schema.Array(EmailLabel);
 export const AssignEmail = Schema.Struct({

@@ -70,6 +70,8 @@ export interface Posted {
   readonly target: ReplyTarget;
   readonly content: string;
   readonly files?: ReadonlyArray<{ readonly filename: string; readonly data: Uint8Array }>;
+  /** Whom the Coordinator asked the adapter to notify; absent on every other message. */
+  readonly pingUserIds?: ReadonlyArray<string>;
 }
 
 export interface CreatedThreadCall {
@@ -272,8 +274,13 @@ export const startStack = async (options: {
     },
   });
   const adapter = createReplyApp(
-    async (target, content, files) =>
-      void posted.push({ target, content, ...(files && { files }) }),
+    async (target, content, files, pingUserIds) =>
+      void posted.push({
+        target,
+        content,
+        ...(files && { files }),
+        ...(pingUserIds && { pingUserIds }),
+      }),
     async (name) => {
       createdChannels.push(name);
       // Discord lowercases and hyphenates text channel names.

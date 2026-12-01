@@ -172,6 +172,46 @@ describe("email digest", () => {
     ]);
   });
 
+  it("opens a ticket with its own thread for an email that asks for work, once opted in", async () => {
+    const { acme } = await start();
+    const token = await signInAsAda();
+    const email = stack.email!;
+    const on = await call(token, "POST", "/me/email/enabled", { enabled: true, label: "all" });
+    expect(on.body).toMatchObject({ createTasks: false });
+    await email.runDigest();
+    const opted = await call(token, "POST", "/me/email/enabled", {
+      enabled: true,
+      createTasks: true,
+    });
+    expect(opted.body).toMatchObject({ createTasks: true, label: "all" });
+
+    email.deliver({
+      id: "m1",
+      from: "Dana Lee <dana@acme.test>",
+      subject: "Acme PHP upgrade @everyone",
+      body: "We decided to ask: how long would a PHP upgrade take for Acme?",
+    });
+    await email.runDigest();
+
+    const tickets = (await stack.json("GET", `/projects/${acme}/tickets`)) as Array<
+      Record<string, unknown>
+    >;
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]).toMatchObject({
+      projectId: acme,
+      intent: "email_request",
+      requester: { channelType: "discord", id: "u-ada" },
+    });
+    expect(stack.createdThreads).toEqual([expect.objectContaining({ channelId: CHANNEL })]);
+    const notice = stack.posted.filter((m) => m.content.includes("New task from an email"));
+    expect(notice).toHaveLength(1);
+    expect(notice[0]!.content).toContain("<#discord-thread-1>");
+    expect(notice[0]!.content).toMatch(/^<@u-ada> /);
+    expect(stack.posted.flatMap((m) => m.pingUserIds ?? [])).toEqual(["u-ada"]);
+    expect(notice[0]!.content).not.toContain("@everyone");
+    expect(JSON.stringify(stack.posted)).not.toContain("how long would");
+  });
+
   it("reads nothing until a label is chosen, then only mail with that label", async () => {
     const { acme } = await start();
     const token = await signInAsAda();

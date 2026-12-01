@@ -185,6 +185,9 @@ const askToConnect = (
     yield* gateway.send({
       ...target,
       content: connectAskMessage(person, label, title, provider),
+      // They have to see this one: the ticket waits for them.
+      ...(target.channelType === "discord" &&
+        person.channelType === "discord" && { pingUserIds: [person.id] }),
     });
   });
 

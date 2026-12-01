@@ -61,6 +61,7 @@ describe("makeApi", () => {
       label: "all",
       needsReconnect: false,
       lastSyncAt: null,
+      createTasks: false,
       projects: [{ id: "p1", name: "Acme" }],
       unassigned: [],
     };
@@ -73,6 +74,10 @@ describe("makeApi", () => {
     const labelled = respond(200, mailbox);
     await labelled.api.setEmailEnabled(true, "Label_1");
     expect(labelled.calls).toEqual(["/api/me/email/enabled"]);
+    const opted = respond(200, { ...mailbox, createTasks: true });
+    expect(await opted.api.setEmailEnabled(true, undefined, true)).toMatchObject({
+      createTasks: true,
+    });
     const labels = respond(200, [{ id: "Label_1", name: "Clients" }]);
     expect(await labels.api.myEmailLabels()).toEqual([{ id: "Label_1", name: "Clients" }]);
     expect(labels.calls).toEqual(["/api/me/email/labels"]);
