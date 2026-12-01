@@ -12,19 +12,11 @@ import { SLOW_MS, ticketListInterval } from "@/polling";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AuditFeed } from "@/components/audit-feed";
 import { PROVIDER_META } from "@/components/source";
 import { Empty, QueryError } from "@/components/states";
-import { StatusBadge } from "@/components/tone";
+import { TicketGroups, TicketRow } from "@/components/ticket-list";
 import { relativeTime, sourceProvider, splitTickets, workerName } from "@/model";
 import { useNow } from "@/use-now";
 
@@ -77,72 +69,13 @@ const Header = ({ project, sources }: ProjectDetail) => (
   </header>
 );
 
-const TicketRows = ({
-  tickets,
-  projectId,
-}: {
-  tickets: ReadonlyArray<Ticket>;
-  projectId: string;
-}) => {
-  const now = useNow();
+const Tickets = ({ tickets, projectId }: { tickets: ReadonlyArray<Ticket>; projectId: string }) => {
   // Registered devices are shown by name; sandbox sessions and unknown ids by id.
   const workers = useQuery({
     queryKey: ["workers"],
     queryFn: api.workers,
     refetchInterval: SLOW_MS,
   });
-  const names = new Map(workers.data?.map((w) => [w.id, workerName(w)]));
-  return tickets.map((t) => (
-    // The title link stretches over the whole row, so the row is clickable and keyboard-reachable.
-    <TableRow key={t.id} className="relative cursor-pointer focus-within:bg-muted/50">
-      <TableCell className="hidden w-40 py-3.5 pl-6 sm:table-cell">
-        <StatusBadge status={t.status} />
-      </TableCell>
-      <TableCell className="w-full max-w-0 py-3.5 pl-4 sm:pl-2">
-        {/* Narrow screens drop the Status column, so the badge rides above the title. */}
-        <div className="mb-1.5 sm:hidden">
-          <StatusBadge status={t.status} />
-        </div>
-        <Link
-          to="/projects/$projectId/tickets/$ticketId"
-          params={{ projectId, ticketId: t.id }}
-          className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
-        >
-          {t.title}
-        </Link>
-        {t.inputSummary !== t.title && (
-          <div className="mt-0.5 truncate text-[13px] text-muted-foreground">{t.inputSummary}</div>
-        )}
-      </TableCell>
-      <TableCell
-        className="hidden w-40 truncate text-[13px] text-muted-foreground lg:table-cell"
-        title={t.workerId ?? undefined}
-      >
-        {t.workerId === null
-          ? t.status === "open"
-            ? "queued"
-            : "—"
-          : (names.get(t.workerId) ?? t.workerId)}
-      </TableCell>
-      <TableCell className="w-20 pr-4 text-right text-[13px] sm:w-28 sm:pr-6 text-muted-foreground tabular-nums">
-        {relativeTime(t.lastActivityAt, now)}
-      </TableCell>
-    </TableRow>
-  ));
-};
-
-const GroupRow = ({ label, count }: { label: string; count: number }) => (
-  <TableRow className="hover:bg-transparent">
-    <TableCell
-      colSpan={4}
-      className="px-4 pt-5 pb-2 text-xs sm:px-6 font-medium tracking-wide text-muted-foreground"
-    >
-      {label} · {count}
-    </TableCell>
-  </TableRow>
-);
-
-const Tickets = ({ tickets, projectId }: { tickets: ReadonlyArray<Ticket>; projectId: string }) => {
   if (tickets.length === 0)
     return (
       <Empty
@@ -150,32 +83,38 @@ const Tickets = ({ tickets, projectId }: { tickets: ReadonlyArray<Ticket>; proje
         hint="A message in one of this project's channels becomes a ticket here."
       />
     );
+  const names = new Map(workers.data?.map((w) => [w.id, workerName(w)]));
+  const worker = (t: Ticket) =>
+    t.workerId === null
+      ? t.status === "open"
+        ? "queued"
+        : "—"
+      : (names.get(t.workerId) ?? t.workerId);
+  const rows = (list: ReadonlyArray<Ticket>) =>
+    list.map((t) => (
+      <TicketRow
+        key={t.id}
+        ticket={t}
+        link={({ className, children }) => (
+          <Link
+            to="/projects/$projectId/tickets/$ticketId"
+            params={{ projectId, ticketId: t.id }}
+            className={className}
+          >
+            {children}
+          </Link>
+        )}
+        meta={[{ label: "Worker", value: worker(t), title: t.workerId ?? undefined }]}
+      />
+    ));
   const { active, done } = splitTickets(tickets);
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-card">
-      <Table>
-        <TableHeader className="bg-muted/60">
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="hidden w-40 pl-6 text-xs text-muted-foreground sm:table-cell">
-              Status
-            </TableHead>
-            <TableHead className="pl-4 text-xs text-muted-foreground sm:pl-2">Ticket</TableHead>
-            <TableHead className="hidden w-40 text-xs text-muted-foreground lg:table-cell">
-              Worker
-            </TableHead>
-            <TableHead className="w-20 pr-4 text-right sm:w-28 sm:pr-6 text-xs text-muted-foreground">
-              Activity
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <GroupRow label="Active" count={active.length} />
-          <TicketRows tickets={active} projectId={projectId} />
-          {done.length > 0 && <GroupRow label="Done" count={done.length} />}
-          <TicketRows tickets={done} projectId={projectId} />
-        </TableBody>
-      </Table>
-    </div>
+    <TicketGroups
+      groups={[
+        { label: "Active", rows: rows(active) },
+        { label: "Done", rows: rows(done) },
+      ]}
+    />
   );
 };
 
