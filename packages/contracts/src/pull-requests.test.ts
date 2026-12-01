@@ -44,4 +44,16 @@ describe("ticketPullRequests", () => {
     ]);
     expect(prs.merged.size).toBe(0);
   });
+
+  it("settles PRs recorded as merged or as closed without merging", () => {
+    const closed = "https://github.com/acme/api/pull/7";
+    const prs = ticketPullRequests([
+      result(`${PR} ${closed}`),
+      settled(pullRequestSettled(PR)),
+      settled(pullRequestSettled(closed, false)),
+      settled(pullRequestSettled("https://github.com/acme/web/pull/8", false), "worker"),
+    ]);
+    expect([...prs.merged]).toEqual([PR]);
+    expect([...prs.settled]).toEqual([PR, closed]);
+  });
 });

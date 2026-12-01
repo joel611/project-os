@@ -187,18 +187,6 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     effect: Effect.Effect<unknown, E, Services>,
   ) => ({ name, effect: Effect.asVoid(effect) });
   const health = healthConfig(env);
-  let checkingPullRequests = false;
-  const pullRequests = Effect.suspend(() => {
-    if (checkingPullRequests) return Effect.void;
-    checkingPullRequests = true;
-    return checkPullRequests({ fetch: providers?.githubFetch ?? detached }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          checkingPullRequests = false;
-        }),
-      ),
-    );
-  });
   const scheduled = [
     job("health-sweep", healthSweep(health)),
     // A project is digested only once its chat is quiet.
@@ -206,7 +194,8 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     ...(emailDigest
       ? [job("email-digest", emailDigestAndLog({ ...DEFAULT_EMAIL_DIGEST, routing: health }))]
       : []),
-    job("pull-requests", pullRequests),
+    // Overlapping runs are safe: each claims the tickets it checks.
+    job("pull-requests", checkPullRequests({ fetch: providers?.githubFetch ?? detached })),
   ];
 
   return {

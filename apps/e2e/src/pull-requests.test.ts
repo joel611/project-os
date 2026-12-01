@@ -10,6 +10,8 @@ import { type Stack, startStack } from "./stack.ts";
 
 const who = { channelId: "chan-1", userId: "u-ada", name: "Ada" };
 const PR = "https://github.com/acme/web/pull/42";
+/** Past any PR's next check: they wait at most an hour. */
+const HOUR = 60 * 60_000;
 let stack: Stack;
 let worker: Awaited<ReturnType<Stack["registerSharedWorker"]>>;
 let ticketId: string;
@@ -66,6 +68,7 @@ describe("PR merge notices", () => {
     expect(calls).toEqual(["https://api.github.com/repos/acme/web/pulls/42"]);
     expect(stack.posted).toEqual([]);
     state = { merged: true, state: "closed" };
+    stack.advanceClock(HOUR);
     await Promise.all([stack.checkPullRequests(), stack.checkPullRequests()]);
     expect(stack.posted).toEqual([
       {
@@ -77,6 +80,7 @@ describe("PR merge notices", () => {
     expect(ticket.status).toBe("completed");
     expect(events.at(-1).payload).toEqual({ kind: "pull_request_settled", url: PR, merged: true });
     calls.length = 0;
+    stack.advanceClock(HOUR);
     await stack.checkPullRequests();
     expect(calls).toEqual([]);
     expect(stack.posted).toHaveLength(1);
@@ -102,20 +106,36 @@ describe("PR merge notices", () => {
       `PR merged: ${PR}`,
       `PR merged: ${second}`,
     ]);
+    stack.advanceClock(HOUR);
     await stack.checkPullRequests();
     expect(stack.posted).toHaveLength(2);
   });
 
-  it("does not treat closed-unmerged PRs or API failures as merges; retries later", async () => {
+  it("stops polling a PR closed without merging, without a notice", async () => {
     await connect();
     await finish();
     state = { merged: false, state: "closed" };
     await stack.checkPullRequests();
+    expect(calls).toEqual(["https://api.github.com/repos/acme/web/pulls/42"]);
+    const { events } = await stack.json("GET", `/tickets/${ticketId}`);
+    expect(events.at(-1).payload).toEqual({ kind: "pull_request_settled", url: PR, merged: false });
     state.merged = true;
+    stack.advanceClock(HOUR);
+    await stack.checkPullRequests();
+    expect(calls).toHaveLength(1);
+    expect(stack.posted).toEqual([]);
+  });
+
+  it("does not treat API failures as merges; retries later", async () => {
+    await connect();
+    await finish();
+    state = { merged: true, state: "closed" };
     for (const code of [403, 404, 429, 500]) {
       status = code;
       await stack.checkPullRequests();
+      stack.advanceClock(HOUR);
     }
+    expect(calls).toHaveLength(4);
     expect(stack.posted).toEqual([]);
     status = 200;
     await stack.checkPullRequests();
@@ -165,6 +185,7 @@ describe("PR merge notices", () => {
     await connect();
     state.merged = true;
     stack.posted.length = 0;
+    stack.advanceClock(HOUR);
     await stack.checkPullRequests();
     expect(stack.posted).toHaveLength(1);
   });

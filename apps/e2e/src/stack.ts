@@ -7,6 +7,7 @@ import type { AuthApi } from "@project-os/auth";
 import { GMAIL_READ_SCOPE } from "@project-os/contracts";
 import {
   type ChannelDigestConfig,
+  Clock,
   DEFAULT_CHANNEL_DIGEST,
   type DigestRun,
   digestChannels,
@@ -26,7 +27,7 @@ import {
   makeSidekickRecording,
   type SidekickCall,
 } from "@project-os/testing";
-import { type Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { forwardCommand } from "../../../packages/channel-discord/src/commands.ts";
 import { fakeCommand } from "../../../packages/channel-discord/src/fake.ts";
 import type { CoordinatorTarget } from "../../../packages/channel-discord/src/forward.ts";
@@ -153,6 +154,8 @@ export interface Stack {
   readonly dbPath: string;
   /** One GitHub merge check, as the scheduler/cron runs it. */
   readonly checkPullRequests: () => Promise<void>;
+  /** Moves the Coordinator's `Clock` forward, past waits such as a PR's next check. */
+  readonly advanceClock: (ms: number) => void;
   /** The fake Google/GitHub OAuth server, when started with `connections`. */
   readonly oauth?: FakeOAuth;
   /** The stand-in dashboard's origin Google sign-in returns to, when started with `connections`. */
@@ -380,6 +383,7 @@ export const startStack = async (options: {
     [`${prefix}_CLIENT_ID`]: `${id}-client`,
     [`${prefix}_CLIENT_SECRET`]: `${id}-secret`,
   });
+  let clockSkewMs = 0;
 
   const coordinator = assembleCoordinator({
     env: {
@@ -408,13 +412,16 @@ export const startStack = async (options: {
     database: DrizzleBun(dbPath),
     platform: ({ skillSource, workerLauncher, assetSecret }) => {
       const launcher = options.workerLauncher ?? workerLauncher;
-      return LocalLive({
-        dbPath,
-        adapterUrls: { discord: `http://localhost:${adapter.server!.port}` },
-        ...(launcher && { workerLauncher: launcher }),
-        skillSource: options.skillSource ?? skillSource,
-        assets: { dir: join(dir, "assets"), publicUrl: url, secret: assetSecret },
-      });
+      return Layer.merge(
+        LocalLive({
+          dbPath,
+          adapterUrls: { discord: `http://localhost:${adapter.server!.port}` },
+          ...(launcher && { workerLauncher: launcher }),
+          skillSource: options.skillSource ?? skillSource,
+          assets: { dir: join(dir, "assets"), publicUrl: url, secret: assetSecret },
+        }),
+        Layer.succeed(Clock, { now: Effect.sync(() => new Date(Date.now() + clockSkewMs)) }),
+      );
     },
     ai: () =>
       Layer.mergeAll(
@@ -523,6 +530,9 @@ export const startStack = async (options: {
     }),
     dbPath,
     checkPullRequests: () => coordinator.jobs.find((job) => job.name === "pull-requests")!.run(),
+    advanceClock: (ms) => {
+      clockSkewMs += ms;
+    },
     ...(oauth && { oauth }),
     ...(web && { webUrl: web.url.origin }),
     auth,

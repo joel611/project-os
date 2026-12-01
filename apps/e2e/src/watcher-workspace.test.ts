@@ -185,6 +185,7 @@ it("removes the ticket's worktree once the Coordinator sees its PR merged, keepi
   expect(existsSync(join(ticketDir, "web"))).toBe(true);
 
   pr = { merged: true, state: "closed" };
+  stack.advanceClock(60 * 60_000);
   await stack.checkPullRequests();
   await w.poll();
   expect(existsSync(ticketDir)).toBe(false);
