@@ -100,9 +100,13 @@ export interface RunUploadOutOfOrder {
   readonly expected: number;
 }
 
-/** `GET /tickets/:id/runs/:runId`. */
+/**
+ * `GET /tickets/:id/runs/:runId?from=<seq>`: the events of chunks `fromSeq` up to
+ * `run.nextSeq`, so a reader that has the earlier chunks asks with `from` = its `run.nextSeq`.
+ */
 export interface RunTranscript {
   readonly run: Run;
+  readonly fromSeq: number;
   readonly events: ReadonlyArray<RunEvent>;
 }
 

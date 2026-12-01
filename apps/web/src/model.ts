@@ -334,3 +334,24 @@ export const filterRunEvents = (
 /** The transcript as it is stored, one JSON event per line, for downloading. */
 export const runToJsonl = (events: ReadonlyArray<RunEvent>): string =>
   events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+
+interface Transcript {
+  readonly run: Run;
+  readonly fromSeq?: number;
+  readonly events: ReadonlyArray<RunEvent>;
+}
+
+/**
+ * The transcript after reading only the chunks `held` lacks. An answer that does not say it
+ * starts there (an older Coordinator ignores `from`) is already the whole transcript.
+ */
+export const readNewChunks = async <T extends Transcript>(
+  held: T | undefined,
+  read: (from: number) => Promise<T>,
+): Promise<T> => {
+  const from = held && !held.run.expired ? held.run.nextSeq : 0;
+  const next = await read(from);
+  return held && from > 0 && next.fromSeq === from && !next.run.expired
+    ? { ...next, events: [...held.events, ...next.events] }
+    : next;
+};

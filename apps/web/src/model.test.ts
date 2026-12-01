@@ -21,6 +21,7 @@ import {
   splitTickets,
   STATUS,
   filterRunEvents,
+  readNewChunks,
   runDuration,
   runToJsonl,
 } from "./model.ts";
@@ -389,5 +390,80 @@ describe("run helpers", () => {
 
   it("exports one JSON event per line", () => {
     expect(runToJsonl(events).trim().split("\n")).toHaveLength(3);
+  });
+
+  describe("readNewChunks", () => {
+    const run = {
+      id: "r1",
+      ticketId: "t1",
+      workerId: "w1",
+      agent: "claude",
+      model: null,
+      status: "running",
+      exitCode: null,
+      startedAt: "t",
+      endedAt: null,
+      eventCount: 0,
+      errorCount: 0,
+      bytes: 0,
+      nextSeq: 0,
+      truncated: false,
+      expired: false,
+    } as const;
+    const line = (seq: number, i: number) =>
+      ({ at: "t", type: "output", text: `${seq}.${i}` }) as const;
+    /** A Coordinator holding `chunks`; `ignoresFrom` answers like one from before `from`. */
+    const server = (
+      chunks: ReadonlyArray<ReadonlyArray<ReturnType<typeof line>>>,
+      options: { expired?: boolean; ignoresFrom?: boolean } = {},
+    ) => {
+      const asked: number[] = [];
+      const read = async (from: number) => {
+        asked.push(from);
+        const start = options.ignoresFrom || options.expired ? 0 : from;
+        return {
+          run: { ...run, nextSeq: chunks.length, expired: options.expired ?? false },
+          ...(options.ignoresFrom ? {} : { fromSeq: from }),
+          events: options.expired ? [] : chunks.slice(start).flat(),
+        };
+      };
+      return { read, asked };
+    };
+
+    it("ends with the whole transcript however the chunks arrive between reads", async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.array(fc.nat(3), { maxLength: 4 }), { maxLength: 6 }),
+          async (polls) => {
+            const chunks: Array<Array<ReturnType<typeof line>>> = [];
+            let held;
+            for (const sizes of polls) {
+              for (const size of sizes)
+                chunks.push(Array.from({ length: size }, (_, i) => line(chunks.length, i)));
+              held = await readNewChunks(held, server(chunks).read);
+            }
+            const full = await server(chunks).read(0);
+            expect(held?.events ?? full.events).toEqual(full.events);
+          },
+        ),
+      );
+    });
+
+    it("asks only for chunks it lacks, and starts over once the run expired", async () => {
+      const chunks = [[line(0, 0)], [line(1, 0)]];
+      const first = await readNewChunks(undefined, server(chunks.slice(0, 1)).read);
+      const live = server(chunks);
+      const second = await readNewChunks(first, live.read);
+      expect(live.asked).toEqual([1]);
+      expect(second.events.map((e) => e.text)).toEqual(["0.0", "1.0"]);
+
+      const gone = await readNewChunks(second, server(chunks, { expired: true }).read);
+      expect(gone.events).toEqual([]);
+      const old = server(chunks, { ignoresFrom: true });
+      expect((await readNewChunks(first, old.read)).events.map((e) => e.text)).toEqual([
+        "0.0",
+        "1.0",
+      ]);
+    });
   });
 });
