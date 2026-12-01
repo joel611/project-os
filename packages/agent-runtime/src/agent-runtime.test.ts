@@ -10,6 +10,7 @@ import {
   fauxToolCall,
   type Message,
 } from "@earendil-works/pi-ai";
+import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { MemoryStorage } from "@earendil-works/pi-durable";
 import { AgentRuntime, AgentRuntimeError } from "@project-os/core";
 import {
@@ -100,7 +101,7 @@ describe("AgentRuntime (Pi Durable)", () => {
     expect(transcripts[1]).toContain(JSON.stringify(ADMIN_SESSION_INSTRUCTIONS).slice(1, -1));
   });
 
-  it("keeps one conversation per session id", async () => {
+  it("keeps an admin session's history, apart from other sessions", async () => {
     const { faux, models, model } = setup();
     const seen: number[] = [];
     const answer = (context: { messages: readonly Message[] }) => {
@@ -111,14 +112,66 @@ describe("AgentRuntime (Pi Durable)", () => {
 
     await withRuntime({ storage: new MemoryStorage(), models, model }, (call) =>
       Effect.gen(function* () {
-        yield* call({ sessionId: "project:a", prompt: "one" });
-        yield* call({ sessionId: "project:a", prompt: "two" });
-        yield* call({ sessionId: "project:b", prompt: "other" });
+        yield* call({ sessionId: "admin:a", prompt: "one" });
+        yield* call({ sessionId: "admin:a", prompt: "two" });
+        yield* call({ sessionId: "admin:b", prompt: "other" });
       }),
     );
 
     // The first message of every conversation is its instructions.
     expect(seen).toEqual([2, 4, 2]);
+  });
+
+  it("sends each project reply only its own prompt, however many came before", async () => {
+    const { faux, models, model } = setup();
+    const sent: string[][] = [];
+    faux.setResponses(
+      Array.from({ length: 20 }, () => (c: { messages: readonly Message[] }) => {
+        sent.push(c.messages.filter((m) => m.role === "user").map(textOf));
+        return fauxAssistantMessage([fauxText("ok")]);
+      }),
+    );
+
+    await withRuntime({ storage: new MemoryStorage(), models, model }, (call) =>
+      Effect.forEach(
+        Array.from({ length: 20 }, (_, i) => i),
+        (i) => call({ sessionId: "project:a", prompt: `facts ${i}` }),
+        { discard: true },
+      ),
+    );
+
+    expect(sent).toEqual(Array.from({ length: 20 }, (_, i) => [`facts ${i}`]));
+  });
+
+  it("compacts an admin session's history far below a 1M-token context window", async () => {
+    // Sized like openrouter/anthropic/claude-sonnet-4.5, whose input price doubles above 200k.
+    const faux = fauxProvider({
+      models: [{ id: "million", contextWindow: 1_000_000, maxTokens: 64_000 }],
+    });
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const m = faux.getModel();
+    const sent: number[] = [];
+    faux.setResponses(
+      Array.from({ length: 200 }, () => (c: { messages: readonly Message[] }) => {
+        sent.push(c.messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0));
+        return fauxAssistantMessage([fauxText("noted")]);
+      }),
+    );
+    const page = "x".repeat(32_000); // about 9k tokens
+
+    await withRuntime(
+      { storage: new MemoryStorage(), models, model: { provider: m.provider, modelId: m.id } },
+      (call) =>
+        Effect.forEach(
+          Array.from({ length: 30 }, (_, i) => i),
+          (i) => call({ sessionId: "admin:chan", prompt: `${i} ${page}` }),
+          { discard: true },
+        ),
+    );
+
+    // 30 turns of about 9k tokens: about 275k tokens in all, never more than 64k in one request.
+    expect(Math.max(...sent)).toBeLessThanOrEqual(64_000);
   });
 
   it("creates one conversation for concurrent first messages and ignores thinking blocks", async () => {
@@ -155,18 +208,22 @@ describe("AgentRuntime (Pi Durable)", () => {
 
   it("does not answer a re-delivered requestId twice", async () => {
     const { faux, models, model } = setup();
-    faux.setResponses([fauxAssistantMessage([fauxText("once")])]);
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("once")]),
+      fauxAssistantMessage([fauxText("other")]),
+    ]);
 
-    const [a, b] = await withRuntime({ storage: new MemoryStorage(), models, model }, (call) =>
+    const texts = await withRuntime({ storage: new MemoryStorage(), models, model }, (call) =>
       Effect.gen(function* () {
-        const first = yield* call({ sessionId: "s", prompt: "hi", requestId: "ext-1" });
-        const second = yield* call({ sessionId: "s", prompt: "hi", requestId: "ext-1" });
-        return [first, second] as const;
+        const first = yield* call({ sessionId: "project:p1", prompt: "hi", requestId: "ext-1" });
+        const next = yield* call({ sessionId: "project:p1", prompt: "new", requestId: "ext-2" });
+        const again = yield* call({ sessionId: "project:p1", prompt: "hi", requestId: "ext-1" });
+        return [first, next, again];
       }),
     );
 
-    expect([a, b]).toEqual(["once", "once"]);
-    expect(faux.state.callCount).toBe(1);
+    expect(texts).toEqual(["once", "other", "once"]);
+    expect(faux.state.callCount).toBe(2);
   });
 
   it("fails with AgentRuntimeError when the model errors", async () => {
@@ -201,11 +258,11 @@ describe("AgentRuntime (Pi Durable)", () => {
     ]);
 
     await withRuntime({ storage: await openLocalStorage(file), models, model }, (call) =>
-      call({ sessionId: "project:p1", prompt: "remember me" }),
+      call({ sessionId: "admin:chan", prompt: "remember me" }),
     );
     const text = await withRuntime(
       { storage: await openLocalStorage(file), models, model },
-      (call) => call({ sessionId: "project:p1", prompt: "again" }),
+      (call) => call({ sessionId: "admin:chan", prompt: "again" }),
     );
 
     expect(text).toBe("second");

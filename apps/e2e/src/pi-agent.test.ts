@@ -76,9 +76,9 @@ describe("PiAgent Durable Object", () => {
   it("answers through the Worker and keeps each session's history apart", async () => {
     const { respond } = await boot();
 
-    const a1 = await respond({ sessionId: "project:a", prompt: "one" });
-    const a2 = await respond({ sessionId: "project:a", prompt: "two" });
-    const b1 = await respond({ sessionId: "project:b", prompt: "other" });
+    const a1 = await respond({ sessionId: "admin:a", prompt: "one" });
+    const a2 = await respond({ sessionId: "admin:a", prompt: "two" });
+    const b1 = await respond({ sessionId: "admin:b", prompt: "other" });
 
     // History counts the conversation's instructions as its first message.
     expect(a1).toEqual({ ok: true, text: expect.stringMatching(/^call 1, history 2/) });
@@ -86,6 +86,15 @@ describe("PiAgent Durable Object", () => {
     expect(a2).toEqual({ ok: true, text: expect.stringMatching(/history 4$/) });
     // Another session is another object: its own model, its own history.
     expect(b1).toEqual({ ok: true, text: expect.stringMatching(/^call 1, history 2/) });
+  });
+
+  it("sends each project reply only its instructions and its own prompt", async () => {
+    const { respond } = await boot();
+
+    await respond({ sessionId: "project:a", prompt: "one" });
+    const second = await respond({ sessionId: "project:a", prompt: "two" });
+
+    expect(second).toEqual({ ok: true, text: "call 2, history 2" });
   });
 
   it("does not answer a re-delivered request twice", async () => {
@@ -111,11 +120,11 @@ describe("PiAgent Durable Object", () => {
 
   it("resumes a session's conversation after the Worker restarts", async () => {
     const first = await boot();
-    await first.respond({ sessionId: "project:a", prompt: "remember me" });
+    await first.respond({ sessionId: "admin:a", prompt: "remember me" });
     await first.mf.dispose();
 
     const { respond } = await boot(first.root);
-    const after = await respond({ sessionId: "project:a", prompt: "still there?" });
+    const after = await respond({ sessionId: "admin:a", prompt: "still there?" });
 
     // Two earlier messages came back from storage: history is 3 (user, assistant, user).
     expect(after).toEqual({ ok: true, text: expect.stringMatching(/history 4$/) });
