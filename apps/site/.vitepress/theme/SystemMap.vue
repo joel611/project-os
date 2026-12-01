@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 // Simplified home-page schematic in the dashboard's "Schematic" style: channels -> Coordinator -> workers.
 // Two looping stories: a Discord question answered by a cloud worker, an email answered by a local worker.
-type Hop = { id: string; rev?: boolean; label: string };
+type Source = "drive" | "github" | "clickup";
+type Hop = { id: string; rev?: boolean; label: string; tone?: "read" | "data" };
 type Step = {
   caption: string;
   stage: string;
@@ -13,13 +14,15 @@ type Step = {
   waiting: number;
   pill: string;
   ramp?: boolean;
+  ms?: number;
   done?: boolean;
-  tone?: "msg" | "ticket" | "reply";
+  tone?: "msg" | "ticket" | "reply" | "read" | "data";
 };
 type Scenario = {
   title: string;
   channel: "discord" | "email";
   worker: "cloud" | "local";
+  sources: Source[];
   ticket: string;
   steps: Step[];
 };
@@ -29,9 +32,25 @@ const EDGES: Record<string, string> = {
   email: "M158 200 C204 200 204 160 250 160",
   cloud: "M510 120 C555 120 555 80 600 80",
   local: "M510 160 C555 160 555 200 600 200",
+  // Read-only sources sit above the Coordinator; edges run source -> Coordinator.
+  drive: "M210 -26 C210 10 290 4 290 40",
+  github: "M380 -26 L380 40",
+  clickup: "M550 -26 C550 10 470 4 470 40",
 };
 
-const story = (channel: "discord" | "email", worker: "cloud" | "local", id: string): Step[] => [
+const SOURCES: Record<Source, { name: string; sub: string; data: string; x: number; color: string }> = {
+  drive: { name: "Google Drive", sub: "read-only", data: "files", x: 135, color: "#1a73e8" },
+  github: { name: "GitHub", sub: "read-only", data: "issues", x: 305, color: "#24292f" },
+  clickup: { name: "ClickUp", sub: "read-only", data: "tasks", x: 475, color: "#7b68ee" },
+};
+const sourceIds = Object.keys(SOURCES) as Source[];
+
+const story = (
+  channel: "discord" | "email",
+  worker: "cloud" | "local",
+  id: string,
+  sources: Source[],
+): Step[] => [
   {
     caption:
       channel === "discord"
@@ -72,14 +91,18 @@ const story = (channel: "discord" | "email", worker: "cloud" | "local", id: stri
     tone: "ticket",
   },
   {
-    caption: "The worker does the job and reads Project Memory through MCP.",
+    caption: `The worker does the job. It reads ${sources.map((s) => SOURCES[s].name).join(" and ")} through the Coordinator, read-only, and Project Memory through MCP.`,
     stage: `${id} in progress`,
-    hops: [],
-    nodes: [worker],
+    hops: sources.flatMap((s): Hop[] => [
+      { id: s, rev: true, label: "read", tone: "read" },
+      { id: s, label: SOURCES[s].data, tone: "data" },
+    ]),
+    nodes: [worker, "coord", ...sources],
     chips: ["memory"],
     waiting: 0,
     pill: "in_progress",
     ramp: true,
+    ms: 1400 + sources.length * 1800,
   },
   {
     caption: "It reports back. The result and new facts land in the ticket and Project Memory.",
@@ -110,14 +133,16 @@ const scenarios: Scenario[] = [
     channel: "discord",
     worker: "cloud",
     ticket: "T-142",
-    steps: story("discord", "cloud", "T-142"),
+    sources: ["drive"],
+    steps: story("discord", "cloud", "T-142", ["drive"]),
   },
   {
     title: "An email, answered by a local worker",
     channel: "email",
     worker: "local",
     ticket: "T-143",
-    steps: story("email", "local", "T-143"),
+    sources: ["github", "clickup"],
+    steps: story("email", "local", "T-143", ["github", "clickup"]),
   },
 ];
 
@@ -163,7 +188,7 @@ const place = () => {
   const part = Math.min(1, Math.max(0, progress.value * n - slot));
   const eased = part < 0.5 ? 2 * part * part : 1 - (-2 * part + 2) ** 2 / 2;
   const pt = el.getPointAtLength((hop.rev ? 1 - eased : eased) * el.getTotalLength());
-  const tone = hop.rev && step.tone === "reply" ? "reply" : (step.tone ?? "ping");
+  const tone = hop.tone ?? (hop.rev && step.tone === "reply" ? "reply" : (step.tone ?? "ping"));
   packet.value = { x: pt.x, y: pt.y, label: hop.label, tone };
 };
 
@@ -173,7 +198,7 @@ const tick = (now: number) => {
   const dt = last ? now - last : 0;
   last = now;
   if (playing.value) {
-    progress.value += dt / STEP_MS;
+    progress.value += dt / (current.value.step.ms ?? STEP_MS);
     if (progress.value >= 1) {
       progress.value = 0;
       index.value = (index.value + 1) % flat.length;
@@ -224,12 +249,12 @@ const chips = [
 <template>
   <section class="sysmap" aria-label="How project-os works, animated">
     <div class="sysmap-frame">
-      <svg viewBox="0 0 760 290" role="img" aria-labelledby="sysmap-title sysmap-desc">
+      <svg viewBox="0 0 760 386" role="img" aria-labelledby="sysmap-title sysmap-desc">
         <title id="sysmap-title">How project-os works</title>
         <desc id="sysmap-desc">
           A looping story. A question arrives from Discord or email. The Coordinator classifies it,
           opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the
-          ticket, does the job and reports back. The Coordinator sends the answer to the same
+          ticket and does the job, reading Google Drive, GitHub or ClickUp read-only through the Coordinator, then reports back. The Coordinator sends the answer to the same
           channel.
         </desc>
         <defs>
@@ -237,8 +262,9 @@ const chips = [
             <circle cx="1" cy="1" r="1" class="sm-dot" />
           </pattern>
         </defs>
-        <rect width="760" height="290" class="sm-bg" />
-        <rect width="760" height="290" fill="url(#sm-dots)" />
+        <rect width="760" height="386" class="sm-bg" />
+        <rect width="760" height="386" fill="url(#sm-dots)" />
+        <g transform="translate(0 96)">
 
         <path
           v-for="(d, id) in EDGES"
@@ -248,6 +274,15 @@ const chips = [
           class="sm-edge"
           :class="{ hot: hotEdges.has(id) }"
         />
+
+        <!-- Read-only sources -->
+        <g v-for="id in sourceIds" :key="id" class="sm-card" :class="{ on: isActive(id) }">
+          <rect :x="SOURCES[id].x" y="-82" width="150" height="56" rx="10" />
+          <rect :x="SOURCES[id].x + 12" y="-70" width="30" height="30" rx="8" :fill="SOURCES[id].color" />
+          <text :x="SOURCES[id].x + 27" y="-50" class="sm-glyph">{{ SOURCES[id].name[0] }}</text>
+          <text :x="SOURCES[id].x + 50" y="-56" class="sm-title">{{ SOURCES[id].name }}</text>
+          <text :x="SOURCES[id].x + 50" y="-40" class="sm-sub">{{ SOURCES[id].sub }}</text>
+        </g>
 
         <!-- Channels -->
         <g class="sm-card" :class="{ on: isActive('discord') }">
@@ -357,6 +392,7 @@ const chips = [
         >
           <rect x="-26" y="-11" width="52" height="22" rx="11" />
           <text y="4">{{ packet.label }}</text>
+        </g>
         </g>
       </svg>
     </div>
@@ -480,6 +516,11 @@ text {
 .sm-tile {
   stroke: none;
 }
+.sm-glyph {
+  font-weight: 700;
+  fill: #fff;
+  text-anchor: middle;
+}
 .sm-tile.discord {
   fill: #5865d8;
 }
@@ -585,6 +626,9 @@ text {
   fill: #1d8fa3;
 }
 .sm-packet.tone-reply rect {
+  fill: #2e9b5f;
+}
+.sm-packet.tone-data rect {
   fill: #2e9b5f;
 }
 .sm-packet.tone-msg rect {
