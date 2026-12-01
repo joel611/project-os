@@ -15,20 +15,20 @@ defineProps<{ from: string; to: string; subject: string; body: string; live: boo
         <span class="sub">{{ subject }}</span>
       </span>
     </div>
-  <div class="email">
-    <dl>
-      <div>
-        <dt>From</dt>
-        <dd class="sender">{{ from }}</dd>
-      </div>
-      <div>
-        <dt>To</dt>
-        <dd>{{ to }}</dd>
-      </div>
-    </dl>
-    <p class="subject">{{ subject }}</p>
-    <p class="content">{{ body }}</p>
-  </div>
+    <div class="email">
+      <dl>
+        <div>
+          <dt>From</dt>
+          <dd class="sender">{{ from }}</dd>
+        </div>
+        <div>
+          <dt>To</dt>
+          <dd>{{ to }}</dd>
+        </div>
+      </dl>
+      <p class="subject">{{ subject }}</p>
+      <p class="content">{{ body }}</p>
+    </div>
   </div>
 </template>
 
