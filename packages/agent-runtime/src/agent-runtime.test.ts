@@ -243,6 +243,27 @@ describe("AgentRuntime (Pi Durable)", () => {
     expect(err).toBeInstanceOf(AgentRuntimeError);
   });
 
+  it("fails with AgentRuntimeError when the chat model is not in the catalog", async () => {
+    const { models, model } = setup();
+    const err = await Effect.runPromise(
+      Effect.flip(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const ctx = yield* Layer.build(
+              makeAgentRuntime({
+                storage: new MemoryStorage(),
+                models,
+                model: { provider: model.provider, modelId: "missing" },
+              }),
+            );
+            return yield* Context_get(ctx).respond({ sessionId: "s", prompt: "hi" });
+          }),
+        ),
+      ),
+    );
+    expect(err).toBeInstanceOf(AgentRuntimeError);
+  });
+
   it("restart: reopening the storage keeps the conversation", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pi-"));
     tmpDirs.push(dir);
