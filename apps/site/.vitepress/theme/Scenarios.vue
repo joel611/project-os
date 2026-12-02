@@ -33,16 +33,6 @@ const scenarios: Scenario[] = [
       },
       {
         from: "Project manager",
-        to: "Client",
-        icon: "mail",
-        via: "Email",
-        text: "I can't answer that alone. Let me check with a developer.",
-        busy: "Project manager is typing…",
-        view: "email",
-        subject: "Re: PHP upgrade estimate",
-      },
-      {
-        from: "Project manager",
         to: "Developer",
         icon: "ping",
         via: "Ping",
