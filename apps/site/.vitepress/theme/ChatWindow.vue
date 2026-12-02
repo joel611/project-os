@@ -38,7 +38,7 @@ const BUSY_MS = 1100;
 // Time to watch and read each view before the next one starts.
 const READ_MS = {
   chat: 1900,
-  email: 2800,
+  email: 4600,
   search: 2800,
   thread: 2500,
   terminal: 4600,
