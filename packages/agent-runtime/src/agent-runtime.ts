@@ -185,7 +185,10 @@ export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
                 respond(
                   {
                     sessionId: `${SIDEKICK_PREFIX}${input.ticketId}`,
-                    prompt: input.prompt,
+                    prompt:
+                      input.sourceContext === undefined
+                        ? input.prompt
+                        : `${input.sourceContext}\n\nUser request:\n${input.prompt}`,
                     ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
                   },
                   input.token,

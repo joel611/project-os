@@ -300,6 +300,8 @@ export class Sidekick extends Context.Service<
     readonly answer: (input: {
       readonly ticketId: string;
       readonly prompt: string;
+      /** Current linked source metadata for resolving references in the request. */
+      readonly sourceContext?: string;
       /** Idempotency key: a re-delivered request is not answered twice. Use the inbound `externalId`. */
       readonly requestId?: string;
       /** The requester's token for `provider`. Called only when a tool needs it. */

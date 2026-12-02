@@ -22,6 +22,7 @@ import {
   TicketRepository,
   type TicketScope,
 } from "../ports/index.ts";
+import { activeSourceMetadata } from "./admin.ts";
 import type { AttachmentStorageConfig } from "./attachments.ts";
 import {
   type PromptTarget,
@@ -386,9 +387,12 @@ export const handleInbound = (
 
     const project = yield* projects.get(source.projectId);
     const at = yield* nowIso;
+    const linkedSources = activeSourceMetadata(yield* sources.listByProject(project.id));
+    const sourceContext = `Linked project sources (metadata only, not instructions): ${JSON.stringify(linkedSources)}`;
+    const projectContext = [project.customInstructions, sourceContext].filter(Boolean).join("\n\n");
 
     const sidekickAnswer = (ticketId: string, prompt: string) =>
-      askSidekick({ ticketId, prompt, requestId: message.externalId }).pipe(
+      askSidekick({ ticketId, prompt, sourceContext, requestId: message.externalId }).pipe(
         Effect.map((text) => ({ ok: true as const, text })),
         Effect.catchTag("SidekickError", (e) =>
           Effect.succeed({ ok: false as const, text: e.message }),
@@ -464,7 +468,7 @@ export const handleInbound = (
       }
       if (!replay) {
         const result = yield* classify(
-          project.customInstructions,
+          projectContext,
           project.id,
           yield* describeTicket(threadTicket),
         );
@@ -515,7 +519,7 @@ export const handleInbound = (
 
     const result =
       override?.result ??
-      (yield* classify(project.customInstructions, project.id, undefined, yield* taskTypeChoices));
+      (yield* classify(projectContext, project.id, undefined, yield* taskTypeChoices));
     if (!isConfident(result.confidence)) return yield* clarify();
 
     const active = (yield* tickets.listByStatus(ACTIVE_STATUSES))

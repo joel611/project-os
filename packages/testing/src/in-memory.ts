@@ -664,6 +664,7 @@ export const AgentRuntimeEcho = Layer.succeed(AgentRuntime, {
 export interface SidekickCall {
   readonly ticketId: string;
   readonly prompt: string;
+  readonly sourceContext: string | undefined;
   readonly requestId: string | undefined;
   /** What the token lookup for the probed provider returned this turn. Unset: not probed. */
   readonly token: SidekickToken | undefined;
@@ -686,6 +687,7 @@ export const makeSidekickRecording = (options?: {
             calls.push({
               ticketId: input.ticketId,
               prompt: input.prompt,
+              sourceContext: input.sourceContext,
               requestId: input.requestId,
               token: options?.probe ? await input.token(options.probe) : undefined,
             });
