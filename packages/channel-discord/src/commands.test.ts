@@ -14,8 +14,8 @@ const interaction = (over: Partial<DiscordCommandLike> = {}): DiscordCommandLike
   commandName: "project-create",
   channelId: "admin",
   channel: { isThread: () => false },
-  user: { id: "u1", username: "joel" },
-  member: { displayName: "Joel" },
+  user: { id: "u1", username: "alice" },
+  member: { displayName: "Alice" },
   options: { data: [{ name: "name", value: "Acme" }] },
   ...over,
 });
@@ -25,7 +25,7 @@ const command: SlashCommand = {
   command: "project-create",
   externalId: "i1",
   channelId: "admin",
-  sender: { id: "u1", name: "Joel" },
+  sender: { id: "u1", name: "Alice" },
   options: { name: "Acme" },
 };
 
@@ -95,7 +95,7 @@ describe("normalizeCommand", () => {
         member: null,
       }),
     );
-    expect(out).toMatchObject({ channelId: "admin", threadId: "th1", sender: { name: "joel" } });
+    expect(out).toMatchObject({ channelId: "admin", threadId: "th1", sender: { name: "alice" } });
   });
 
   it("falls back to the channel id when a thread has no parent, or no channel is cached", () => {
