@@ -35,6 +35,7 @@ type TokenEnv =
 export const askSidekick = (input: {
   readonly ticketId: string;
   readonly prompt: string;
+  readonly sourceContext: string;
   readonly requestId?: string;
 }) =>
   Effect.gen(function* () {

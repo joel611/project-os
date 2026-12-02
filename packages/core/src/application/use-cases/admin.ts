@@ -179,17 +179,21 @@ export const listProjectSources = (input: { readonly projectId: string }) =>
   Effect.gen(function* () {
     yield* (yield* ProjectRepository).get(input.projectId);
     const sources = yield* (yield* ProjectSourceRepository).listByProject(input.projectId);
-    return sources
-      .filter((s) => s.status === "active")
-      .map((s) => ({
-        alias: s.alias,
-        description: s.description,
-        type: s.type,
-        externalId: s.externalId,
-        name: s.name,
-        url: sourceUrl(s),
-      }));
+    return activeSourceMetadata(sources);
   });
+
+/** Only linked, active source metadata goes into agent context, not credentials or contents. */
+export const activeSourceMetadata = (sources: ReadonlyArray<ProjectSource>) =>
+  sources
+    .filter((s) => s.status === "active")
+    .map((s) => ({
+      alias: s.alias,
+      description: s.description,
+      type: s.type,
+      externalId: s.externalId,
+      name: s.name,
+      url: sourceUrl(s),
+    }));
 
 /** Renames a source's alias and/or changes its description (`null` or blank clears it). */
 export const updateSource = (input: {

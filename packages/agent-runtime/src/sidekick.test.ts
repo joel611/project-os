@@ -139,6 +139,25 @@ describe("Sidekick (Pi Durable)", () => {
     expect(results.some((r) => r.includes("Roadmap"))).toBe(true);
   });
 
+  it("includes linked source metadata in the model input before answering", async () => {
+    const { faux, models, model } = setup();
+    const sourceContext = 'Linked project sources: [{"alias":"website","externalId":"acme/web"}]';
+    const prompt = "check my github repo";
+    let userInput = "";
+    faux.setResponses([
+      (c) => {
+        userInput = textOf(c.messages.findLast((m) => m.role === "user"));
+        return fauxAssistantMessage([fauxText("answer")]);
+      },
+    ]);
+
+    await withSidekick({ storage: new MemoryStorage(), models, model }, (sidekick) =>
+      sidekick.answer({ ticketId: "t1", prompt, sourceContext, token: async () => ok("tok") }),
+    );
+
+    expect(userInput).toBe(`${sourceContext}\n\nUser request:\n${prompt}`);
+  });
+
   it("tells the model when the account isn't linked, and calls nothing", async () => {
     const { faux, models, model } = setup();
     let results: string[] = [];

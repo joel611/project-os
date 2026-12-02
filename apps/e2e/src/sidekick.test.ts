@@ -22,12 +22,16 @@ const CHANNEL = "chan-1";
 const ada: FakeSpeaker = { channelId: CHANNEL, userId: "u-ada", name: "Ada" };
 
 // Reads the executor off the message, so one stack can see both kinds of request.
+const classifiedContexts: string[] = [];
 const classifier = Layer.succeed(IntentClassifier, {
-  classify: ({ content }) =>
-    Effect.succeed({
-      intent: "new_request",
-      confidence: 1,
-      executor: content.startsWith("lookup") ? ("sidekick" as const) : ("worker" as const),
+  classify: ({ content, projectContext }) =>
+    Effect.sync(() => {
+      classifiedContexts.push(projectContext);
+      return {
+        intent: "new_request",
+        confidence: 1,
+        executor: /^(lookup|check my github repo)/.test(content) ? "sidekick" : "worker",
+      } as const;
     }),
 });
 
@@ -35,6 +39,7 @@ let stack: Stack;
 let projectId: string;
 
 beforeEach(async () => {
+  classifiedContexts.length = 0;
   stack = await startStack({ classifier, connections: true });
   ({ workerId: WORKER, secret: SECRET } = await stack.registerSharedWorker());
   projectId = await stack.linkChannel(CHANNEL);
@@ -96,6 +101,46 @@ describe("Sidekick", () => {
       "sidekick: lookup the latest release of acme/web",
     ]);
     expect(await assignedToWorker()).toEqual([]);
+  });
+
+  it("passes current project sources to the classifier and Sidekick without mixing projects", async () => {
+    const repo = await stack.json("POST", `/projects/${projectId}/sources`, {
+      type: "github_repo",
+      externalId: "acme/web",
+      name: "acme/web",
+      alias: "website",
+      description: "Public website",
+    });
+    const other = await stack.linkChannel("chan-other");
+    await stack.json("POST", `/projects/${other}/sources`, {
+      type: "github_repo",
+      externalId: "other/private",
+      name: "other/private",
+      alias: "unrelated",
+    });
+
+    await say(ada, "check my github repo", "msg-1");
+
+    const [turn] = stack.sidekickCalls;
+    expect(turn?.prompt).toBe("check my github repo");
+    expect(turn?.sourceContext).toContain(
+      JSON.stringify({
+        alias: "website",
+        description: "Public website",
+        type: "github_repo",
+        externalId: "acme/web",
+        name: "acme/web",
+        url: "https://github.com/acme/web",
+      }),
+    );
+    expect(turn?.sourceContext).not.toContain("other/private");
+    expect(classifiedContexts).toEqual([turn?.sourceContext]);
+
+    await stack.json("DELETE", `/projects/${projectId}/sources/${repo.id}`);
+    await say({ ...ada, threadId: "discord-thread-1" }, "and what about its releases?", "msg-2");
+
+    expect(stack.sidekickCalls).toHaveLength(2);
+    expect(stack.sidekickCalls[1]?.sourceContext).not.toContain("acme/web");
   });
 
   it("still makes a Worker pull a request that needs the repo, tests or a script", async () => {
