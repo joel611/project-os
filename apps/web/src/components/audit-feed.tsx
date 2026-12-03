@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Cpu,
   KeyRound,
+  Pencil,
   MessageSquare,
   Ticket as TicketIcon,
 } from "lucide-react";
@@ -45,6 +46,7 @@ export const KIND_META: Readonly<
   worker: { label: "Workers", Icon: Cpu },
   ticket: { label: "Tickets", Icon: TicketIcon },
   connection: { label: "Accounts", Icon: KeyRound },
+  project: { label: "Projects", Icon: Pencil },
 };
 
 const ACTION_LABEL: Readonly<Record<string, string>> = {

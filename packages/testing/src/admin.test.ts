@@ -8,6 +8,7 @@ import {
   createProjectWithChannel,
   handleInbound,
   ProjectSourceRepository,
+  renameProject,
   setDefaultChannel,
   TicketRepository,
   changeTicketStatus,
@@ -548,5 +549,95 @@ describe("admin channel allow-list", () => {
   it("does not gate when no allow-list is configured", async () => {
     const r = run(handleInbound(message("anyone"), { adminChannelId: "admin-chan" }), options);
     expect(await r.result).toEqual({ kind: "admin_handled" });
+  });
+});
+
+describe("renameProject", () => {
+  const actor = { type: "person", id: "u1", name: "Joel" } as const;
+  const setup = (slug: string | undefined, channel: boolean) =>
+    Effect.gen(function* () {
+      const project = yield* createProject({
+        orgId: "o1",
+        name: "Acme Site",
+        ...(slug === undefined ? {} : { slug }),
+      });
+      if (channel) {
+        yield* addSource({
+          projectId: project.id,
+          type: "discord_channel",
+          externalId: "c1",
+          name: "#acme-site",
+          isDefaultResponse: true,
+        });
+      }
+      return project;
+    });
+  const rename = (
+    name: string,
+    renameChannel: boolean,
+    slug: string | undefined,
+    channel: boolean,
+  ) =>
+    Effect.gen(function* () {
+      const project = yield* setup(slug, channel);
+      const result = yield* renameProject({ projectId: project.id, name, renameChannel, actor });
+      const sources = yield* (yield* ProjectSourceRepository).listByProject(project.id);
+      return { result, sources };
+    });
+
+  it("renames the project, slug, channel and source name", async () => {
+    const { layer, renamedChannels } = makeTestLayer();
+    const { result, sources } = await Effect.runPromise(
+      Effect.provide(rename("Beta Launch!", true, "acme-site", true), layer),
+    );
+    expect(result).toMatchObject({
+      project: { name: "Beta Launch!", slug: "beta-launch" },
+      channelRenamed: true,
+      channelName: "beta-launch",
+      channelError: null,
+    });
+    expect(renamedChannels).toEqual([
+      { channelType: "discord", channelId: "c1", name: "beta-launch" },
+    ]);
+    expect(sources[0]?.name).toBe("#beta-launch");
+  });
+
+  it("leaves a missing slug unset and the channel alone when not asked", async () => {
+    const { layer, renamedChannels } = makeTestLayer();
+    const { result } = await Effect.runPromise(
+      Effect.provide(rename("Beta", false, undefined, true), layer),
+    );
+    expect(result.project).toMatchObject({ name: "Beta", slug: null });
+    expect(renamedChannels).toEqual([]);
+  });
+
+  it("keeps the old slug when the name has nothing a slug can use", async () => {
+    const { layer } = makeTestLayer();
+    const { result } = await Effect.runPromise(
+      Effect.provide(rename("!!!", true, "acme-site", true), layer),
+    );
+    expect(result.project.slug).toBe("acme-site");
+    expect(result.channelError).toMatch(/letters or digits/);
+  });
+
+  it("reports when the project has no Discord channel", async () => {
+    const { layer } = makeTestLayer();
+    const { result } = await Effect.runPromise(
+      Effect.provide(rename("Beta", true, "acme-site", false), layer),
+    );
+    expect(result).toMatchObject({ channelRenamed: false, channelError: expect.any(String) });
+  });
+
+  it("keeps the new name and reports why when Discord refuses", async () => {
+    const { layer } = makeTestLayer({ failChannelRename: "Missing Permissions" });
+    const { result, sources } = await Effect.runPromise(
+      Effect.provide(rename("Beta", true, "acme-site", true), layer),
+    );
+    expect(result).toMatchObject({
+      project: { name: "Beta" },
+      channelRenamed: false,
+      channelError: "Missing Permissions",
+    });
+    expect(sources[0]?.name).toBe("#acme-site");
   });
 });

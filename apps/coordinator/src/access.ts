@@ -88,6 +88,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "POST /projects": needs("project", "create"),
   "GET /projects/:id": needs("project", "read"),
   "PATCH /projects/:id": needs("project", "update"),
+  "POST /projects/:id/rename": needs("project", "update"),
   "GET /projects/:id/memory": needs("project", "read"),
   "GET /projects/:id/audit": needs("audit", "read"),
   "GET /audit": needs("audit", "read"),

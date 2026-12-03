@@ -108,6 +108,10 @@ export interface Stack {
   readonly posted: Posted[];
   /** Channels the Discord adapter was told to create (ids `discord-new-1`, …). */
   readonly createdChannels: string[];
+  /** Channel renames the Discord adapter was asked for; `failRenames` makes them fail. */
+  readonly renamedChannels: { channelId: string; name: string }[];
+  /** Make channel renames fail with this message (null: succeed again). */
+  readonly failRenames: (message: string | null) => void;
   /** Threads the Discord adapter was told to open (ids `discord-thread-1`, …). */
   readonly createdThreads: CreatedThreadCall[];
   /** Reactions the Discord adapter was told to add. */
@@ -262,6 +266,8 @@ export const startStack = async (options: {
 
   const posted: Posted[] = [];
   const createdChannels: string[] = [];
+  const renamedChannels: { channelId: string; name: string }[] = [];
+  const renameControl = { failure: null as string | null };
   const createdThreads: CreatedThreadCall[] = [];
   const reactions: ReactionCall[] = [];
   const prompts: PostedPrompt[] = [];
@@ -306,6 +312,11 @@ export const startStack = async (options: {
       const files = messageFiles.get(`${channelId}/${messageId}`);
       if (!files) throw new Error("Unknown Message");
       return files;
+    },
+    async (input) => {
+      if (renameControl.failure !== null) throw new Error(renameControl.failure);
+      renamedChannels.push(input);
+      return input;
     },
   ).listen(0);
 
@@ -507,6 +518,10 @@ export const startStack = async (options: {
     },
     posted,
     createdChannels,
+    renamedChannels,
+    failRenames: (message) => {
+      renameControl.failure = message;
+    },
     createdThreads,
     reactions,
     prompts,

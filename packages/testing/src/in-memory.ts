@@ -1,6 +1,7 @@
 import {
   AgentRuntime,
   ChannelCreateFailed,
+  ChannelRenameFailed,
   ChannelDigester,
   ChannelDigestError,
   ChannelMessageRepository,
@@ -65,6 +66,7 @@ import {
   type ConnectionProvider,
   CONNECTION_PROVIDERS,
   type CreateChannelInstruction,
+  type RenameChannelInstruction,
   type CreateThreadInstruction,
   type PromptInstruction,
   type MemoryEntry,
@@ -527,18 +529,21 @@ export const KeyValueStoreInMemory = Layer.sync(KeyValueStore, () => {
  */
 export const makeChannelGatewayRecording = (options?: {
   readonly failCreate?: string;
+  readonly failRename?: string;
   readonly failThread?: string;
   readonly failReact?: string;
   readonly failPrompt?: string;
 }) => {
   const sent: ReplyInstruction[] = [];
   const created: CreateChannelInstruction[] = [];
+  const renamed: RenameChannelInstruction[] = [];
   const threads: CreateThreadInstruction[] = [];
   const reactions: ReactInstruction[] = [];
   const prompts: PromptInstruction[] = [];
   return {
     sent,
     created,
+    renamed,
     threads,
     reactions,
     prompts,
@@ -575,6 +580,18 @@ export const makeChannelGatewayRecording = (options?: {
             }),
       send: (reply) => Effect.sync(() => void sent.push(reply)),
       resolveAttachments: () => Effect.succeed({ attachments: [] }),
+      renameChannel: (request) =>
+        options?.failRename !== undefined
+          ? Effect.fail(
+              new ChannelRenameFailed({
+                channelType: request.channelType,
+                message: options.failRename,
+              }),
+            )
+          : Effect.sync(() => {
+              renamed.push(request);
+              return { channelId: request.channelId, name: request.name };
+            }),
       createChannel: (request) =>
         options?.failCreate !== undefined
           ? Effect.fail(

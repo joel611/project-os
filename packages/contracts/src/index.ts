@@ -3,6 +3,7 @@ export * from "./ticket-status.ts";
 export * from "./enums.ts";
 export * from "./entities.ts";
 export * from "./inbound.ts";
+export * from "./channel-name.ts";
 export * from "./mcp.ts";
 export * from "./activity.ts";
 export * from "./prompts.ts";

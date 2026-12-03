@@ -8,6 +8,7 @@ import type {
   EmailLabel,
   Requester,
   ReactInstruction,
+  RenameChannelInstruction,
   ResolveAttachmentsInstruction,
   ResolvedAttachments,
   PostedPrompt,
@@ -48,6 +49,10 @@ export class ChannelGateway extends Context.Service<
     readonly createChannel: (
       request: CreateChannelInstruction,
     ) => Effect.Effect<CreatedChannel, ChannelCreateFailed>;
+    /** Ask the matching Channel Adapter to rename a channel (a project's Discord channel). */
+    readonly renameChannel: (
+      request: RenameChannelInstruction,
+    ) => Effect.Effect<CreatedChannel, ChannelRenameFailed>;
     /** Ask the matching Channel Adapter to open a thread on a message (a Ticket's thread). */
     readonly createThread: (
       request: CreateThreadInstruction,
@@ -139,6 +144,12 @@ export class Scheduler extends Context.Service<
 
 /** A Channel Adapter could not create a channel (missing permission, no adapter, ...). */
 export class ChannelCreateFailed extends Data.TaggedError("ChannelCreateFailed")<{
+  readonly channelType: string;
+  readonly message: string;
+}> {}
+
+/** A Channel Adapter could not rename a channel (missing permission, rate limit, ...). */
+export class ChannelRenameFailed extends Data.TaggedError("ChannelRenameFailed")<{
   readonly channelType: string;
   readonly message: string;
 }> {}

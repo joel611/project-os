@@ -1,4 +1,10 @@
-import { detectSource, type ProjectSource, suggestAlias } from "@project-os/contracts";
+import {
+  channelNameFrom,
+  detectSource,
+  type ProjectSource,
+  slugFrom,
+  suggestAlias,
+} from "@project-os/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Pencil, Star, Trash2 } from "lucide-react";
@@ -427,24 +433,57 @@ const AddSource = ({
   );
 };
 
-const General = ({ project }: { project: ProjectDetail["project"] }) => {
+const General = ({
+  project,
+  sources,
+  onRenamed,
+}: {
+  project: ProjectDetail["project"];
+  sources: ReadonlyArray<ProjectSource>;
+  onRenamed: (notice: string | null) => void;
+}) => {
   const qc = useQueryClient();
   const [name, setName] = useState(project.name);
+  const channel = sources.find((s) => s.isDefaultResponse && s.type === "discord_channel");
+  const [renameChannel, setRenameChannel] = useState(true);
   const [instructions, setInstructions] = useState(project.customInstructions);
   const [digest, setDigest] = useState(project.channelDigest);
   const [notify, setNotify] = useState(project.channelDigestNotify);
   const save = useMutation({
-    mutationFn: () =>
-      api.updateProject(project.id, {
-        name: name.trim(),
-        customInstructions: instructions,
-        channelDigest: digest,
-        channelDigestNotify: notify,
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["project", project.id] }),
+    mutationFn: async () => {
+      const renamed = name.trim() !== project.name;
+      const settingsChanged =
+        instructions !== project.customInstructions ||
+        digest !== project.channelDigest ||
+        notify !== project.channelDigestNotify;
+      if (settingsChanged) {
+        await api.updateProject(project.id, {
+          customInstructions: instructions,
+          channelDigest: digest,
+          channelDigestNotify: notify,
+        });
+      }
+      // Last, so the page remounts on the saved row only once everything is stored.
+      return renamed
+        ? api.renameProject(project.id, {
+            name: name.trim(),
+            renameChannel: renameChannel && channel !== undefined,
+          })
+        : null;
+    },
+    onSuccess: (result) => {
+      onRenamed(
+        result?.channelError
+          ? `Project renamed, but the Discord channel couldn't be renamed: ${result.channelError}`
+          : null,
+      );
+      return qc.invalidateQueries({ queryKey: ["project", project.id] });
+    },
   });
+  const nameChanged = name.trim() !== project.name;
+  const channelPreview = channelNameFrom(name);
   const dirty =
-    name !== project.name ||
+    nameChanged ||
     instructions !== project.customInstructions ||
     digest !== project.channelDigest ||
     notify !== project.channelDigestNotify;
@@ -460,6 +499,33 @@ const General = ({ project }: { project: ProjectDetail["project"] }) => {
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="project-name">Name</Label>
         <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} required />
+        {nameChanged && project.slug !== null && (
+          <p className="text-[13px] text-muted-foreground">
+            The slug follows the name:{" "}
+            <span className="font-mono">{slugFrom(name) || project.slug}</span>
+          </p>
+        )}
+        {channel && (
+          <label className="mt-1 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-primary"
+              checked={renameChannel}
+              onChange={(e) => setRenameChannel(e.target.checked)}
+            />
+            <span>
+              Also rename the Discord channel to match
+              <span className="block text-muted-foreground">
+                {channel.name} →{" "}
+                <span className="font-mono">
+                  {renameChannel && nameChanged && channelPreview
+                    ? `#${channelPreview}`
+                    : channel.name}
+                </span>
+              </span>
+            </span>
+          </label>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="project-instructions">Custom instructions</Label>
@@ -512,6 +578,7 @@ const General = ({ project }: { project: ProjectDetail["project"] }) => {
 };
 
 export const SettingsPage = ({ projectId }: { projectId: string }) => {
+  const [notice, setNotice] = useState<string | null>(null);
   const detail = useQuery({
     queryKey: ["project", projectId],
     queryFn: () => api.project(projectId),
@@ -544,7 +611,17 @@ export const SettingsPage = ({ projectId }: { projectId: string }) => {
             hint="The name people see, instructions every worker gets with each ticket, and what the bot keeps from channel chat."
           >
             {/* Remount when the saved row changes so fields reset to what was saved. */}
-            <General key={detail.data.project.updatedAt} project={detail.data.project} />
+            {notice && (
+              <p role="status" className="mb-3 text-sm text-amber-600 dark:text-amber-400">
+                {notice}
+              </p>
+            )}
+            <General
+              key={detail.data.project.updatedAt}
+              project={detail.data.project}
+              sources={detail.data.sources}
+              onRenamed={setNotice}
+            />
           </Section>
           <Section
             title={`Sources · ${detail.data.sources.length}`}

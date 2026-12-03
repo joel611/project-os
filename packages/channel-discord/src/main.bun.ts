@@ -252,6 +252,14 @@ export const createDiscord = ({
         url: a.url,
       }));
     },
+    async ({ channelId, name }) => {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel || channel.type !== ChannelType.GuildText) {
+        throw new Error(`channel ${channelId} is not a text channel`);
+      }
+      const renamed = await channel.setName(name, "Project OS: project renamed");
+      return { channelId: renamed.id, name: renamed.name };
+    },
   ).listen({ port: replyPort, hostname: replyHost });
 
   const connectHost = replyHost === "0.0.0.0" ? "localhost" : replyHost;
