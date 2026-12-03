@@ -4,7 +4,7 @@ A worker is an AI agent (Claude, Pi or Codex). A **skill** is a folder with a `S
 
 | | Task type skills | Built-in Project OS skills |
 | --- | --- | --- |
-| What they teach | The work itself: development, research, writing, whatever you build | How to use Project OS: tickets, project memory, accounts |
+| What they teach | The work itself: development, research, writing, whatever you build | How to use Project OS: tickets, project memory and the knowledge base, accounts |
 | Who chooses them | An operator builds them; the decision model picks one per ticket | Nobody. Every worker sees the same set |
 | How they arrive | Zipped, downloaded and unpacked **before** the ticket starts | Read **on demand** over the Coordinator's `/mcp` |
 | Status | Stable | Experimental, off by default |

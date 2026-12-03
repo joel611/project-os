@@ -9,7 +9,7 @@ Your team's project knowledge is spread across chat, documents, code, and people
 | **Brokers**       | Bring in messages. Discord is where your team asks. Email is read only, to add facts to Project Memory.     |
 | **Classifier**    | Works out what each message is about.                                                                       |
 | **Pi Durable**    | Runs the Project OS agent.                                                                                  |
-| **Project Memory** | Keeps the facts and decisions of each project.                                                             |
+| **Project Memory** | Keeps the facts and decisions of each project. Each project also has a [knowledge base](knowledge-base.md) of pages built from them. |
 | **Ticket system** | Tracks each piece of work from question to answer.                                                          |
 | **Workers**       | Do the research, in a cloud serverless sandbox or on a local PC with Claude, Codex, or pi.                  |
 

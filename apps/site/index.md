@@ -29,6 +29,9 @@ features:
   - title: Memory compounds
     details: Workers write durable facts to Project Memory, so the next similar question starts with more context.
     link: /how-it-works
+  - title: Every project has its own knowledge base
+    details: Memory is compiled into interlinked pages that admins can edit and review. Nothing leaks between projects.
+    link: /knowledge-base
 ---
 
 ::: warning Beta

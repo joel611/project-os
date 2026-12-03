@@ -67,6 +67,7 @@ Turns project channel chatter into Project Memory. Whether a project is digested
 | Variable                        | Required | Default         | Description                                                              |
 | ------------------------------- | -------- | --------------- | ------------------------------------------------------------------------ |
 | `CHANNEL_DIGEST_MODEL`          | No       | `DEFAULT_MODEL` | The digest's model, `provider/model`                                     |
+| `KB_MAINTAIN_MODEL`             | No       | `DEFAULT_MODEL` | The [knowledge base](../knowledge-base.md) maintainer's model, `provider/model` |
 | `CHANNEL_DIGEST_QUIET_MIN`      | No       | `30`            | Digest a project once its channel has been quiet this many minutes       |
 | `CHANNEL_DIGEST_MAX_WAIT_MIN`   | No       | `360`           | ...or once its oldest waiting message is this old, even mid-conversation |
 | `CHANNEL_DIGEST_RETENTION_DAYS` | No       | `7`             | Waiting raw messages older than this are dropped unread                  |
