@@ -5,7 +5,7 @@
 
 /** What a pasted link turns into, before someone names it. */
 export interface DetectedSource {
-  readonly type: "github_repo" | "google_drive_folder";
+  readonly type: "github_repo" | "google_drive_folder" | "discord_channel";
   readonly externalId: string;
   readonly name: string;
 }
@@ -39,6 +39,15 @@ export const normalizeGithubRepo = (raw: string): string | null => {
     : null;
 };
 
+/** A channel or message link, as Discord's "Copy Link" gives it: `/channels/<guild>/<channel>`. */
+const DISCORD_CHANNEL =
+  /^(?:https?:\/\/)?(?:(?:www|ptb|canary)\.)?discord(?:app)?\.com\/channels\/\d{17,20}\/(\d{17,20})(?:[/?#].*)?$/i;
+
+const parseChannel = (text: string): DetectedSource | null => {
+  const id = DISCORD_CHANNEL.exec(text)?.[1];
+  return id ? { type: "discord_channel", externalId: id, name: `Discord channel ${id}` } : null;
+};
+
 const parseRepo = (text: string): DetectedSource | null => {
   const externalId = normalizeGithubRepo(text);
   return externalId ? { type: "github_repo", externalId, name: externalId } : null;
@@ -55,11 +64,12 @@ const parseFolder = (text: string): DetectedSource | null => {
  * Detects the source type from a pasted link (URL or short form) and normalizes it to the
  * `(type, externalId)` the Coordinator keys on. Repo names are case-insensitive, so they are
  * lowercased to keep the key canonical. `owner/repo` is a repo, a bare long id is a Drive folder.
+ * A Discord channel needs its full link: a bare channel id looks like a folder id.
  */
 export const detectSource = (raw: string): DetectedSource | null => {
   const text = raw.trim();
   if (text.includes("drive.google.com")) return parseFolder(text);
-  return parseRepo(text) ?? parseFolder(text);
+  return parseChannel(text) ?? parseRepo(text) ?? parseFolder(text);
 };
 
 /** A starting alias for a pasted link: a repo's name. A Drive folder id says nothing, so none. */

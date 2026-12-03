@@ -113,13 +113,20 @@ export const makeAdminActions = (deps: {
         }),
       ),
     ),
-  updateSource: ({ projectId, alias, newAlias, description }) =>
+  updateSource: ({ projectId, alias, type, newAlias, description }) =>
     deps.run(
       asText(
         Effect.gen(function* () {
           const sources = yield* (yield* ProjectSourceRepository).listByProject(projectId);
           const wanted = normalizeAlias(alias) ?? alias;
-          const source = sources.find((s) => s.alias === wanted);
+          const matches = sources.filter(
+            (s) => s.alias === wanted && (type === undefined || s.type === type),
+          );
+          if (matches.length > 1) {
+            const types = matches.map((s) => s.type).join(", ");
+            return `More than one source is called "${alias}". Say which type: ${types}.`;
+          }
+          const [source] = matches;
           if (!source) {
             const known = sources.map((s) => s.alias).join(", ");
             return `No source "${alias}" in project ${projectId}.${known && ` Known: ${known}.`}`;

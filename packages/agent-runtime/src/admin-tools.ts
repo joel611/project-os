@@ -24,6 +24,8 @@ export interface AdminActions {
   readonly updateSource: (args: {
     readonly projectId: string;
     readonly alias: string;
+    /** Needed when sources of different types share the alias. */
+    readonly type?: string | undefined;
     readonly newAlias?: string | undefined;
     readonly description?: string | undefined;
   }) => Promise<string>;
@@ -62,7 +64,7 @@ export const makeAdminExtension = (actions: AdminActions) =>
         description:
           "Link a source (a Discord channel, GitHub repo, Google Drive folder, …) to a Project. " +
           "`alias` is a short lowercase handle saying what it is for (e.g. design-docs), unique " +
-          "in the project; ask the admin for one if it isn't clear. `description` is optional " +
+          "among the project's sources of that type; ask the admin for one if it isn't clear. `description` is optional " +
           "extra context: what is in it and when to use it.",
         parameters: obj({
           projectId: str(),
@@ -83,10 +85,12 @@ export const makeAdminExtension = (actions: AdminActions) =>
         name: "update_source",
         description:
           "Rename a Project source's alias (newAlias) and/or set its description. Identify the " +
-          "source by its current alias; an empty description clears it.",
+          "source by its current alias, plus `type` when sources of different types share it; " +
+          "an empty description clears it.",
         parameters: obj({
           projectId: str(),
           alias: str(),
+          type: opt(str()),
           newAlias: opt(str()),
           description: opt(str()),
         }),

@@ -31,6 +31,13 @@ export const makeProjectSourceRepository = (db: SqliteDb): Impl => {
         .where(
           and(
             eq(projectSources.projectId, projectId),
+            eq(
+              projectSources.type,
+              db
+                .select({ type: projectSources.type })
+                .from(projectSources)
+                .where(eq(projectSources.id, exceptId)),
+            ),
             eq(projectSources.alias, alias),
             ne(projectSources.id, exceptId),
           ),

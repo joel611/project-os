@@ -348,7 +348,7 @@ const sourceAdd = async (command: SlashCommand, config: CommandsConfig): Promise
   const usage =
     "Usage: /source-add link:<GitHub repo or Google Drive folder> [alias:<name>] [description:<text>]";
   const detected = detectSource(command.options.link ?? "");
-  if (!detected) {
+  if (!detected || detected.type === "discord_channel") {
     return privately(`That isn't a GitHub repo or Google Drive folder link.\n${usage}`);
   }
   const alias = command.options.alias?.trim() || suggestAlias(detected);
@@ -395,7 +395,7 @@ const sourceAdd = async (command: SlashCommand, config: CommandsConfig): Promise
           SourceAliasTaken: (e) =>
             Effect.succeed(
               privately(
-                `This project already has a source called \`${e.alias}\`. Pick another with \`alias:\`.`,
+                `This project already has a ${label} called \`${e.alias}\`. Pick another with \`alias:\`.`,
               ),
             ),
           InvalidSourceAlias: (e) => Effect.succeed(privately(e.message)),

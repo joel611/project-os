@@ -14,7 +14,7 @@ export class SourceNotFound extends Data.TaggedError("SourceNotFound")<{
   readonly sourceId: string;
 }> {}
 
-/** Another source in the same project already uses this alias. */
+/** Another source of the same type in the project already uses this alias. */
 export class SourceAliasTaken extends Data.TaggedError("SourceAliasTaken")<{
   readonly projectId: string;
   readonly alias: string;

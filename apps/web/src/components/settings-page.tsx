@@ -7,7 +7,7 @@ import {
 } from "@project-os/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Pencil, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Link2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState, type SyntheticEvent } from "react";
 import { api, ApiError, describeError, type ProjectDetail } from "@/api";
 import { SLOW_MS } from "@/polling";
@@ -36,6 +36,7 @@ import {
   removalNote,
   sourceUrl,
   type SourceInput,
+  type SourceProvider,
 } from "@/model";
 
 const PANEL = "rounded-xl border bg-card p-6 shadow-card md:p-7";
@@ -69,13 +70,13 @@ const Problems = ({ lines }: { lines: ReadonlyArray<string> }) =>
   );
 
 const INVALID_LINK =
-  "Not a GitHub repo or Google Drive folder link. Try owner/repo, github.com/owner/repo or a Drive folder URL.";
+  "Not a GitHub repo, Google Drive folder or Discord channel link. Try owner/repo, a Drive folder URL or a channel link.";
 
 const sourceProblem = (e: Error, alias: string, externalId?: string) =>
   e instanceof ApiError && e.code === "SourceAlreadyLinked"
     ? `${externalId ?? "That source"} is already linked to another project.`
     : e instanceof ApiError && e.code === "SourceAliasTaken"
-      ? `Another source in this project is already called "${alias}".`
+      ? `Another source of this type is already called "${alias}".`
       : e instanceof ApiError && e.code === "InvalidSourceAlias"
         ? ALIAS_HINT
         : e instanceof ApiError && e.code === "InvalidSourceLink"
@@ -285,18 +286,38 @@ const SourceRow = ({
   );
 };
 
-const SourceList = ({
+export const ProjectSources = ({
   projectId,
   sources,
 }: {
   projectId: string;
   sources: ReadonlyArray<ProjectSource>;
-}) =>
-  sources.length === 0 ? (
-    <Empty title="No sources yet" hint="Link a repo or Drive folder above." />
-  ) : (
+}) => {
+  const [adding, setAdding] = useState<AddProvider | null>(null);
+  const groups = groupSources(sources);
+  const providers: SourceProvider[] = [
+    ...ADDABLE_PROVIDERS,
+    ...groups.map((g) => g.provider).filter((p) => !isAddable(p)),
+  ];
+  return (
     <div className="flex flex-col gap-6">
-      {groupSources(sources).map(({ provider, sources: group }) => {
+      <div className="flex justify-end">
+        <Button size="sm" variant="outline" onClick={() => setAdding("any")}>
+          <Plus className="size-4" /> Add source
+        </Button>
+      </div>
+      {adding && (
+        <AddSource
+          key={adding}
+          projectId={projectId}
+          sources={sources}
+          provider={adding}
+          onDone={() => setAdding(null)}
+        />
+      )}
+      {providers.map((provider) => {
+        const group = groups.find((g) => g.provider === provider)?.sources ?? [];
+        const canAdd = isAddable(provider);
         const { Logo, label } = PROVIDER_META[provider];
         const headingId = `sources-${provider}`;
         return (
@@ -308,25 +329,83 @@ const SourceList = ({
               <h3 id={headingId} className="text-sm font-semibold">
                 {label}
               </h3>
-              <span className="text-[13px] text-muted-foreground tabular-nums">{group.length}</span>
+              <span className="flex-1 text-[13px] text-muted-foreground tabular-nums">
+                {group.length}
+              </span>
+              {canAdd && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Add ${label}`}
+                  onClick={() => setAdding(provider)}
+                >
+                  <Plus className="size-4" />
+                </Button>
+              )}
             </div>
-            <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
-              {group.map((s) => (
-                <SourceRow key={s.id} projectId={projectId} source={s} sources={sources} />
-              ))}
-            </ul>
+            {group.length ? (
+              <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-card">
+                {group.map((s) => (
+                  <SourceRow key={s.id} projectId={projectId} source={s} sources={sources} />
+                ))}
+              </ul>
+            ) : (
+              <button
+                type="button"
+                onClick={() => canAdd && setAdding(provider)}
+                className="flex w-full items-center gap-2 rounded-xl border border-dashed p-5 text-sm text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
+              >
+                <Plus className="size-4" />
+                Add your first {canAdd ? ADD_FORM[provider].noun : "source"}
+              </button>
+            )}
           </section>
         );
       })}
     </div>
   );
+};
+
+const ADDABLE_PROVIDERS = ["github", "google_drive", "discord"] as const;
+type AddableProvider = (typeof ADDABLE_PROVIDERS)[number];
+type AddProvider = AddableProvider | "any";
+
+const isAddable = (p: SourceProvider): p is AddableProvider =>
+  (ADDABLE_PROVIDERS as ReadonlyArray<SourceProvider>).includes(p);
+
+const ADD_FORM: Record<AddProvider, { noun: string; linkLabel: string; placeholder: string }> = {
+  github: {
+    noun: "repository",
+    linkLabel: "GitHub repo link",
+    placeholder: "https://github.com/owner/repo",
+  },
+  google_drive: {
+    noun: "folder",
+    linkLabel: "Google Drive folder link",
+    placeholder: "https://drive.google.com/drive/folders/…",
+  },
+  discord: {
+    noun: "channel",
+    linkLabel: "Discord channel link",
+    placeholder: "https://discord.com/channels/…",
+  },
+  any: {
+    noun: "source",
+    linkLabel: "Source link",
+    placeholder: "Paste a GitHub repo, Drive folder or Discord channel link",
+  },
+};
 
 const AddSource = ({
   projectId,
   sources,
+  provider,
+  onDone,
 }: {
   projectId: string;
   sources: ReadonlyArray<ProjectSource>;
+  provider: AddProvider;
+  onDone: () => void;
 }) => {
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -343,6 +422,7 @@ const AddSource = ({
       setAlias("");
       setAliasEdited(false);
       setDescription("");
+      onDone();
       return qc.invalidateQueries({ queryKey: ["project", projectId] });
     },
     onError: (e, input) => setProblem(sourceProblem(e, input.alias, input.externalId)),
@@ -353,7 +433,10 @@ const AddSource = ({
     const check = checkSource({ link: text, alias, description }, sources);
     if (check.kind === "ok") {
       setProblem(null);
-      add.mutate(check.input);
+      // A project with nowhere to reply takes the first channel linked to it.
+      const takesReplies =
+        check.input.type === "discord_channel" && !sources.some((s) => s.isDefaultResponse);
+      add.mutate(takesReplies ? { ...check.input, isDefaultResponse: true } : check.input);
       return;
     }
     setProblem(
@@ -364,17 +447,23 @@ const AddSource = ({
             ? ALIAS_HINT
             : "Give it an alias that says what it's for, e.g. design-docs."
           : check.kind === "alias_taken"
-            ? `Another source in this project is already called "${check.alias}".`
+            ? `Another source of this type is already called "${check.alias}".`
             : INVALID_LINK,
     );
   };
 
   return (
     <form onSubmit={submit} className={`${PANEL} flex flex-col gap-4`}>
-      <h3 className="text-sm font-semibold">Add source</h3>
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Link2 className="size-4 text-muted-foreground" />
+        Add source
+      </h3>
+      <Label htmlFor="source-link">Source link</Label>
       <Input
-        aria-label="GitHub repo or Google Drive folder link"
-        placeholder="Paste a GitHub repo or Google Drive folder link"
+        id="source-link"
+        autoFocus
+        aria-label={ADD_FORM[provider].linkLabel}
+        placeholder={ADD_FORM[provider].placeholder}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -382,6 +471,10 @@ const AddSource = ({
           setProblem(null);
         }}
       />
+      <p className="text-xs text-muted-foreground">
+        GitHub repositories, Google Drive folders and Discord channels are detected automatically.
+        For a channel, right-click it in Discord and choose Copy Link.
+      </p>
       {detected && !problem && (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {(() => {
@@ -408,7 +501,7 @@ const AddSource = ({
           }}
         />
         <p className="text-xs text-muted-foreground">
-          Unique in this project. Agents and people refer to the source by it.
+          Unique among sources of the same type. Agents and people refer to the source by it.
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -424,9 +517,12 @@ const AddSource = ({
         />
       </div>
       <Problems lines={problem ? [problem] : []} />
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" disabled={add.isPending} onClick={onDone}>
+          Cancel
+        </Button>
         <Button type="submit" disabled={!text.trim() || !alias.trim() || add.isPending}>
-          {add.isPending ? "Adding…" : "Add"}
+          {add.isPending ? "Adding…" : "Add source"}
         </Button>
       </div>
     </form>
@@ -625,12 +721,9 @@ export const SettingsPage = ({ projectId }: { projectId: string }) => {
           </Section>
           <Section
             title={`Sources · ${detail.data.sources.length}`}
-            hint="Repos and Drive folders this project reads from. Workers refer to them by alias."
+            hint="Repos, Drive folders and channels this project uses. Workers refer to them by alias."
           >
-            <div className="flex flex-col gap-5">
-              <AddSource projectId={projectId} sources={detail.data.sources} />
-              <SourceList projectId={projectId} sources={detail.data.sources} />
-            </div>
+            <ProjectSources projectId={projectId} sources={detail.data.sources} />
           </Section>
         </>
       )}

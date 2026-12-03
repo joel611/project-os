@@ -236,7 +236,10 @@ export const ProjectSourceRepositoryInMemory = Layer.sync(ProjectSourceRepositor
         }
         if (
           [...sources.values()].some(
-            (s) => s.projectId === source.projectId && s.alias === source.alias,
+            (s) =>
+              s.projectId === source.projectId &&
+              s.type === source.type &&
+              s.alias === source.alias,
           )
         ) {
           return Effect.fail(
@@ -256,7 +259,11 @@ export const ProjectSourceRepositoryInMemory = Layer.sync(ProjectSourceRepositor
         if (
           alias !== undefined &&
           [...sources.values()].some(
-            (s) => s.projectId === projectId && s.alias === alias && s.id !== sourceId,
+            (s) =>
+              s.projectId === projectId &&
+              s.type === target.type &&
+              s.alias === alias &&
+              s.id !== sourceId,
           )
         ) {
           return Effect.fail(new SourceAliasTaken({ projectId, alias }));

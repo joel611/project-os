@@ -166,9 +166,6 @@ describe("AdminActions", () => {
     expect(await actions.updateSource({ projectId: project.id, alias: "nope!" })).toMatch(
       /No source "nope!" .* Known: chat, inbox, app-code\.$/,
     );
-    expect(
-      await actions.updateSource({ projectId: project.id, alias: "chat", newAlias: "app-code" }),
-    ).toMatch(/SourceAliasTaken/);
     expect(await actions.listSources({ projectId: project.id })).toBe(
       [
         "- chat: discord_channel c1 (reply channel)",

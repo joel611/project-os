@@ -193,7 +193,7 @@ const checkExternalId = (type: ProjectSourceType, externalId: string) => {
 
 /**
  * Links a source to a project. `alias` names what the source is for and must be unique in the
- * project; people and the admin dialogue always give one. When it is left out (channels the
+ * project among sources of its type; people and the admin dialogue always give one. When it is left out (channels the
  * Coordinator links itself) it is derived from `name` (or the type, when the name is just the
  * id), with a `-2`… suffix if that is taken.
  */
@@ -221,7 +221,11 @@ export const addSource = (input: {
             input.name === input.externalId
               ? TYPE_ALIAS[input.type]
               : aliasFrom(input.name, TYPE_ALIAS[input.type]),
-            new Set((yield* sources.listByProject(input.projectId)).map((s) => s.alias)),
+            new Set(
+              (yield* sources.listByProject(input.projectId))
+                .filter((s) => s.type === input.type)
+                .map((s) => s.alias),
+            ),
           )
         : yield* checkAlias(input.alias);
     const at = yield* nowIso;

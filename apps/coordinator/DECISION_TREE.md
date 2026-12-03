@@ -38,14 +38,14 @@ flowchart TD
 
 Admin tools (`packages/agent-runtime/src/admin-tools.ts`):
 
-| Tool                  | Args                                                       | Effect                                                          |
-| --------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
-| `create_project`      | `name`, `customInstructions?`                              | Create a Project                                                |
-| `add_source`          | `projectId`, `type`, `externalId`, `alias`, `description?` | Link a source to a Project under an alias unique in the project |
-| `list_sources`        | `projectId`                                                | List a Project's sources (alias, type, description)             |
-| `update_source`       | `projectId`, `alias`, `newAlias?`, `description?`          | Rename a source's alias or set its description                  |
-| `set_default_channel` | `projectId`, `externalId`                                  | Set where the Project's replies post                            |
-| `ticket_status`       | `ticketId`                                                 | Read a Ticket's status                                          |
+| Tool                  | Args                                                       | Effect                                                           |
+| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| `create_project`      | `name`, `customInstructions?`                              | Create a Project                                                 |
+| `add_source`          | `projectId`, `type`, `externalId`, `alias`, `description?` | Link a source to a Project under an alias unique per source type |
+| `list_sources`        | `projectId`                                                | List a Project's sources (alias, type, description)              |
+| `update_source`       | `projectId`, `alias`, `newAlias?`, `description?`          | Rename a source's alias or set its description                   |
+| `set_default_channel` | `projectId`, `externalId`                                  | Set where the Project's replies post                             |
+| `ticket_status`       | `ticketId`                                                 | Read a Ticket's status                                           |
 
 ## Rules worth knowing
 

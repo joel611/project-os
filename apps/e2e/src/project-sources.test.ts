@@ -1,3 +1,4 @@
+import { detectSource } from "@project-os/contracts";
 import { classifierReturning } from "@project-os/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { fakeInbound } from "../../../packages/channel-discord/src/fake.ts";
@@ -47,9 +48,9 @@ describe("project source aliases", () => {
 
     expect(
       await stack.json("POST", `/projects/${projectId}/sources`, {
-        type: "github_repo",
-        externalId: "acme/web",
-        name: "acme/web",
+        type: "google_drive_folder",
+        externalId: "2AbCdEfGhIjK",
+        name: "Another folder",
         alias: "design-docs",
       }),
     ).toMatchObject({ error: "SourceAliasTaken" });
@@ -136,6 +137,46 @@ describe("project source aliases", () => {
         alias: "web",
       }),
     ).toMatchObject({ alias: "web" });
+  });
+
+  it("links an existing Discord channel that shares its alias with a repo", async () => {
+    const projectId = await stack.linkChannel("chan-1");
+    const channelId = "223456789012345678";
+    const add = (source: object) => stack.json("POST", `/projects/${projectId}/sources`, source);
+    await add({ ...detectSource("acme/project-os")!, alias: "project-os" });
+
+    expect(
+      await add({
+        ...detectSource(`https://discord.com/channels/123456789012345678/${channelId}`)!,
+        alias: "project-os",
+      }),
+    ).toMatchObject({ type: "discord_channel", externalId: channelId, alias: "project-os" });
+
+    const otherId = await stack.linkChannel("chan-2");
+    expect(
+      await stack.json("POST", `/projects/${otherId}/sources`, {
+        type: "discord_channel",
+        externalId: channelId,
+        name: "taken",
+        alias: "taken",
+      }),
+    ).toMatchObject({ error: "SourceAlreadyLinked" });
+
+    expect(await stack.admin.updateSource({ projectId, alias: "project-os" })).toMatch(
+      /Say which type: github_repo, discord_channel/,
+    );
+    expect(
+      await stack.admin.updateSource({
+        projectId,
+        alias: "project-os",
+        type: "discord_channel",
+        description: "Team chat",
+      }),
+    ).toMatch(/project-os: discord_channel .* — Team chat/);
+
+    const inbound = fakeInbound({ channelId, userId: "u1", name: "Ada" }, "where are the specs?");
+    await forwardInbound(stack.coordinator, inbound!, fetch);
+    expect(await stack.json("GET", `/projects/${projectId}/tickets`)).toHaveLength(1);
   });
 
   it("names the channel admin create_project makes after the channel", async () => {

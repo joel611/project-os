@@ -54,3 +54,23 @@ describe("suggestAlias", () => {
     expect(suggestAlias(null)).toBe("");
   });
 });
+
+describe("Discord channel links", () => {
+  const channel = "223456789012345678";
+  it.each([
+    `https://discord.com/channels/123456789012345678/${channel}`,
+    `discord.com/channels/123456789012345678/${channel}/`,
+    `https://ptb.discordapp.com/channels/123456789012345678/${channel}/323456789012345678`,
+  ])("reads the channel from %s", (link) => {
+    expect(detectSource(link)).toEqual({
+      type: "discord_channel",
+      externalId: channel,
+      name: `Discord channel ${channel}`,
+    });
+    expect(suggestAlias(detectSource(link))).toBe("");
+  });
+
+  it("ignores a server link with no channel", () => {
+    expect(detectSource("https://discord.com/channels/123456789012345678")).toBeNull();
+  });
+});
