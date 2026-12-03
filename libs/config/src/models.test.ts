@@ -10,6 +10,7 @@ describe("modelConfig", () => {
     expect(modelConfig({ DEFAULT_MODEL: "openrouter/anthropic/claude-sonnet-4.5" })).toEqual({
       default: sonnet,
       channelDigest: sonnet,
+      knowledgeBase: sonnet,
       decision: jev,
     });
   });
@@ -19,7 +20,9 @@ describe("modelConfig", () => {
       DEFAULT_MODEL: "openrouter/anthropic/claude-sonnet-4.5",
       CHANNEL_DIGEST_MODEL: " openrouter/google/gemini-2.5-flash ",
       DECISION_MODEL: "openrouter/typesafe/jev-2",
+      KB_MAINTAIN_MODEL: "openrouter/google/gemini-2.5-pro",
     });
+    expect(config.knowledgeBase.modelId).toBe("google/gemini-2.5-pro");
     expect(config.channelDigest).toEqual({
       provider: "openrouter",
       modelId: "google/gemini-2.5-flash",

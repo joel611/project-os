@@ -545,18 +545,21 @@ const General = ({
   const [instructions, setInstructions] = useState(project.customInstructions);
   const [digest, setDigest] = useState(project.channelDigest);
   const [notify, setNotify] = useState(project.channelDigestNotify);
+  const [maintain, setMaintain] = useState(project.knowledgeMaintain);
   const save = useMutation({
     mutationFn: async () => {
       const renamed = name.trim() !== project.name;
       const settingsChanged =
         instructions !== project.customInstructions ||
         digest !== project.channelDigest ||
-        notify !== project.channelDigestNotify;
+        notify !== project.channelDigestNotify ||
+        maintain !== project.knowledgeMaintain;
       if (settingsChanged) {
         await api.updateProject(project.id, {
           customInstructions: instructions,
           channelDigest: digest,
           channelDigestNotify: notify,
+          knowledgeMaintain: maintain,
         });
       }
       // Last, so the page remounts on the saved row only once everything is stored.
@@ -582,7 +585,8 @@ const General = ({
     nameChanged ||
     instructions !== project.customInstructions ||
     digest !== project.channelDigest ||
-    notify !== project.channelDigestNotify;
+    notify !== project.channelDigestNotify ||
+    maintain !== project.knowledgeMaintain;
 
   return (
     <form
@@ -660,6 +664,25 @@ const General = ({
           />
           <span className={digest ? undefined : "text-muted-foreground"}>
             Post in the channel what was saved
+          </span>
+        </label>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1.5 text-sm font-medium">Knowledge base</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={maintain}
+            onChange={(e) => setMaintain(e.target.checked)}
+          />
+          <span>
+            Keep the knowledge base up to date from memory
+            <span className="block text-muted-foreground">
+              Files new memory entries into pages and checks the pages once a week for
+              contradictions and gaps. New pages are added at once; changes to an existing page wait
+              on the Knowledge page for an admin to accept. Memory entries are never changed.
+            </span>
           </span>
         </label>
       </fieldset>

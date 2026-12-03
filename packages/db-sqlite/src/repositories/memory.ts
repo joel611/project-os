@@ -1,5 +1,5 @@
 import type { MemoryRepository } from "@project-os/core";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { memoryEntries } from "../schema/index.ts";
 import { q, type SqliteDb } from "./db.ts";
@@ -39,4 +39,20 @@ export const makeMemoryRepository = (db: SqliteDb): Impl => ({
         .orderBy(...NEWEST_FIRST)
         .limit(limit ?? -1),
     ),
+  listUningested: (projectId, limit) =>
+    q(() =>
+      db
+        .select()
+        .from(memoryEntries)
+        .where(and(eq(memoryEntries.projectId, projectId), isNull(memoryEntries.kbIngestedAt)))
+        .orderBy(asc(memoryEntries.createdAt), asc(sql`rowid`))
+        .limit(limit),
+    ),
+  markIngested: (ids, at) =>
+    q(() =>
+      db
+        .update(memoryEntries)
+        .set({ kbIngestedAt: at })
+        .where(inArray(memoryEntries.id, [...ids])),
+    ).pipe(Effect.asVoid),
 });

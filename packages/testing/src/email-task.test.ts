@@ -30,6 +30,7 @@ const project: Project = {
   defaultResponseChannelId: "chan-1",
   channelDigest: true,
   channelDigestNotify: false,
+  knowledgeMaintain: false,
   status: "active",
   createdBy: null,
   createdAt: NOW.toISOString(),

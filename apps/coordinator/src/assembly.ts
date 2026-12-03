@@ -7,10 +7,12 @@ import {
   type EmailClassifier,
   healthSweep,
   type IntentClassifier,
+  maintainKnowledge,
   recordSandboxRun,
   Scheduler,
   type Sidekick,
   type SkillSource,
+  type WikiMaintainer,
   type WorkerLauncher,
 } from "@project-os/core";
 import type { DrizzleSqlite } from "@project-os/db-sqlite";
@@ -37,6 +39,7 @@ export type AiPorts =
   | IntentClassifier
   | ChannelDigester
   | EmailClassifier
+  | WikiMaintainer
   | AgentRuntime
   | Sidekick;
 
@@ -183,7 +186,7 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
 
   type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
   const job = <E>(
-    name: "health-sweep" | "channel-digest" | "email-digest" | "pull-requests",
+    name: "health-sweep" | "channel-digest" | "knowledge-base" | "email-digest" | "pull-requests",
     effect: Effect.Effect<unknown, E, Services>,
   ) => ({ name, effect: Effect.asVoid(effect) });
   const health = healthConfig(env);
@@ -191,6 +194,8 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     job("health-sweep", healthSweep(health)),
     // A project is digested only once its chat is quiet.
     job("channel-digest", digestAndLog(channelDigestConfig(env))),
+    // Only projects that turned on Knowledge Base maintenance are touched.
+    job("knowledge-base", maintainKnowledge()),
     ...(emailDigest
       ? [job("email-digest", emailDigestAndLog({ ...DEFAULT_EMAIL_DIGEST, routing: health }))]
       : []),

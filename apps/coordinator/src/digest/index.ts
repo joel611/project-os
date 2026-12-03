@@ -1,4 +1,8 @@
-import { type CompleteClient, makeChannelDigester } from "@project-os/agent-runtime/classifier";
+import {
+  type CompleteClient,
+  makeChannelDigester,
+  makeWikiMaintainer,
+} from "@project-os/agent-runtime/classifier";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { formatModelRef, type ModelRef } from "@project-os/config";
 import { type ChannelDigestConfig, digestChannels } from "@project-os/core";
@@ -29,3 +33,13 @@ export const digestAndLog = (config: ChannelDigestConfig) =>
     ),
     Effect.asVoid,
   );
+
+/** The Knowledge Base maintainer's model: `KB_MAINTAIN_MODEL`, else `DEFAULT_MODEL`. */
+export const wikiMaintainer = (
+  models: CompleteClient & { getModel(provider: string, id: string): Model<Api> | undefined },
+  ref: ModelRef,
+) => {
+  const model = models.getModel(ref.provider, ref.modelId);
+  if (!model) throw new Error(`Unknown KB_MAINTAIN_MODEL ${formatModelRef(ref)}`);
+  return makeWikiMaintainer({ client: models, model });
+};

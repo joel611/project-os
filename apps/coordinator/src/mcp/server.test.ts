@@ -34,6 +34,7 @@ const seed = Effect.gen(function* () {
     defaultResponseChannelId: null,
     channelDigest: true,
     channelDigestNotify: false,
+    knowledgeMaintain: false,
     status: "active",
     createdBy: null,
     createdAt: T0,

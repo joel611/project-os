@@ -15,6 +15,7 @@ export const projects = sqliteTable("projects", {
   channelDigestNotify: integer("channel_digest_notify", { mode: "boolean" })
     .notNull()
     .default(false),
+  knowledgeMaintain: integer("knowledge_maintain", { mode: "boolean" }).notNull().default(false),
   status: text("status", { enum: ["active", "archived", "deleted"] }).notNull(),
   createdBy: text("created_by"),
   createdAt: text("created_at").notNull(),

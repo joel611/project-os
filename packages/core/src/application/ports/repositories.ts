@@ -210,6 +210,13 @@ export class MemoryRepository extends Context.Service<
       query: string,
       limit?: number,
     ) => Effect.Effect<ReadonlyArray<MemoryEntry>>;
+    /** Entries the Knowledge Base maintainer has not read yet, oldest first. */
+    readonly listUningested: (
+      projectId: string,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<MemoryEntry>>;
+    /** Marks entries as read by the Knowledge Base maintainer. */
+    readonly markIngested: (ids: ReadonlyArray<string>, at: string) => Effect.Effect<void>;
   }
 >()("@project-os/core/MemoryRepository") {}
 

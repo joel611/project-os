@@ -9,6 +9,10 @@ import {
   EXECUTOR_QUESTION,
   INTENT_CRITERIA,
   INTENT_QUESTION,
+  KB_INGEST_INSTRUCTIONS,
+  KB_LINT_INSTRUCTIONS,
+  kbIngestRequest,
+  kbLintRequest,
   SCOPE_CRITERIA,
   SCOPE_QUESTION,
   ticketContext,
@@ -287,5 +291,43 @@ describe("email classification prompts", () => {
     expect(emailClassifyMessage({ from: "a", subject: "b", body: "short" }).endsWith("short")).toBe(
       true,
     );
+  });
+});
+
+describe("knowledge base maintainer", () => {
+  const context = {
+    projectName: "Acme",
+    projectContext: "Web shop",
+    schema: "Keep pages short.",
+    pages: [{ slug: "billing", title: "Billing", summary: "How we bill", body: "Monthly." }],
+  };
+
+  it("pins the ingest and lint instructions", () => {
+    expect(KB_INGEST_INSTRUCTIONS).toMatchSnapshot();
+    expect(KB_LINT_INSTRUCTIONS).toMatchSnapshot();
+  });
+
+  it("shows the project, its rules, its pages and the new entries", () => {
+    const entries = [{ id: "e1", type: "decision", title: "Bill yearly", content: "Yearly now." }];
+    expect(kbIngestRequest({ ...context, entries }).split("\n")).toEqual([
+      "Project: Acme",
+      "About the project: Web shop",
+      "",
+      "The project's own rules for its pages (schema):",
+      "Keep pages short.",
+      "",
+      "Current pages:",
+      "=== billing | Billing | How we bill",
+      "Monthly.",
+      "",
+      "New memory entries, oldest first:",
+      "[e1] (decision) Bill yearly: Yearly now.",
+    ]);
+    expect(kbLintRequest(context)).toContain("=== billing | Billing | How we bill");
+  });
+
+  it("leaves out an empty context and schema, and says when there are no pages", () => {
+    const prompt = kbLintRequest({ ...context, projectContext: " ", schema: "", pages: [] });
+    expect(prompt.split("\n")).toEqual(["Project: Acme", "", "Current pages:", "(no pages yet)"]);
   });
 });

@@ -41,6 +41,7 @@ const project: Project = {
   defaultResponseChannelId: null,
   channelDigest: false,
   channelDigestNotify: false,
+  knowledgeMaintain: false,
   status: "active",
   createdBy: null,
   createdAt: T0,

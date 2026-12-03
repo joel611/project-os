@@ -40,6 +40,7 @@ export const UpdateProjectBody = Schema.Struct({
   customInstructions: Schema.optionalKey(Schema.String),
   channelDigest: Schema.optionalKey(Schema.Boolean),
   channelDigestNotify: Schema.optionalKey(Schema.Boolean),
+  knowledgeMaintain: Schema.optionalKey(Schema.Boolean),
 });
 
 export const RenameProjectBody = Schema.Struct({

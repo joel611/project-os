@@ -18,7 +18,7 @@ import type {
   WorkerType,
 } from "@project-os/contracts";
 import { Context, Data, type Effect } from "effect";
-import type { SkillCandidate, SkillFile } from "@project-os/contracts";
+import type { KbEdit, KbPage, SkillCandidate, SkillFile } from "@project-os/contracts";
 import type { SkillFetchFailed } from "../../domain/skill/index.ts";
 
 export class KeyValueStore extends Context.Service<
@@ -289,6 +289,48 @@ export class ChannelDigester extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<DigestPoint>, ChannelDigestError>;
   }
 >()("@project-os/core/ChannelDigester") {}
+
+export class KbMaintainerError extends Data.TaggedError("KbMaintainerError")<{
+  readonly message: string;
+}> {}
+
+/** What the maintainer is told about a project's Knowledge Base. */
+export interface KbMaintainerContext {
+  readonly projectName: string;
+  readonly projectContext: string;
+  /** The project's `schema` page: its own rules for how its pages are written. Empty when unwritten. */
+  readonly schema: string;
+  /** The project's pages (`schema` excluded), as they are now. */
+  readonly pages: ReadonlyArray<KbPage>;
+}
+
+/** The pages an LLM pass wants to add or rewrite, and why. Empty edits mean nothing to change. */
+export interface KbProposal {
+  readonly reason: string;
+  readonly edits: ReadonlyArray<KbEdit>;
+}
+
+/**
+ * The LLM that keeps a project's Knowledge Base: files new memory entries into pages (ingest),
+ * and looks over the pages for contradictions, stale claims, missing pages and terms the
+ * glossary says to avoid (lint). It only proposes; the Coordinator decides what applies.
+ */
+export class WikiMaintainer extends Context.Service<
+  WikiMaintainer,
+  {
+    readonly ingest: (
+      input: KbMaintainerContext & {
+        readonly entries: ReadonlyArray<{
+          readonly id: string;
+          readonly type: string;
+          readonly title: string;
+          readonly content: string;
+        }>;
+      },
+    ) => Effect.Effect<KbProposal, KbMaintainerError>;
+    readonly lint: (input: KbMaintainerContext) => Effect.Effect<KbProposal, KbMaintainerError>;
+  }
+>()("@project-os/core/WikiMaintainer") {}
 
 export class SidekickError extends Data.TaggedError("SidekickError")<{
   readonly message: string;

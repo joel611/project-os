@@ -1,0 +1,211 @@
+import { KB_SLUG_PATTERN, type KbEdit, type MemoryEntry } from "@project-os/contracts";
+import { Effect } from "effect";
+import type { Project } from "../../domain/project/index.ts";
+import {
+  Clock,
+  KeyValueStore,
+  KnowledgeBaseRepository,
+  MemoryRepository,
+  ProjectRepository,
+  WikiMaintainer,
+} from "../ports/index.ts";
+import { proposeKbEdits } from "./knowledge-base.ts";
+
+export interface KnowledgeMaintainConfig {
+  /** Most memory entries one ingest reads; the rest wait for the next run. */
+  readonly batchSize: number;
+  /** A project is linted this often, once it has at least two pages. */
+  readonly lintEveryMs: number;
+  /** After a failed pass, wait this long before trying that project again. */
+  readonly retryAfterMs: number;
+}
+
+export const DEFAULT_KNOWLEDGE_MAINTAIN: KnowledgeMaintainConfig = {
+  batchSize: 20,
+  lintEveryMs: 7 * 24 * 60 * 60_000,
+  retryAfterMs: 15 * 60_000,
+};
+
+/** The most pages one pass may write, and the longest page body it may write. */
+export const MAX_EDITS = 10;
+export const MAX_BODY = 20_000;
+/** Pages sent to the model with an ingest or lint: the most recently changed ones. */
+export const MAX_CONTEXT_PAGES = 40;
+const SCHEMA_SLUG = "schema";
+/** The index is generated, never written. */
+const GENERATED_SLUG = "index";
+
+/**
+ * What the model proposed, made safe: valid slugs only (not the generated `index`), no page
+ * named twice, no edit that leaves a page unchanged, bounded in number and size.
+ */
+export const sanitizeEdits = (
+  edits: ReadonlyArray<KbEdit>,
+  existing: ReadonlyMap<string, string>,
+): ReadonlyArray<KbEdit> => {
+  const seen = new Set<string>();
+  const kept: KbEdit[] = [];
+  for (const edit of edits) {
+    const body = edit.body.trim();
+    if (
+      !KB_SLUG_PATTERN.test(edit.slug) ||
+      edit.slug === GENERATED_SLUG ||
+      edit.slug === SCHEMA_SLUG ||
+      seen.has(edit.slug) ||
+      edit.title.trim() === "" ||
+      body === "" ||
+      body.length > MAX_BODY ||
+      existing.get(edit.slug)?.trim() === body
+    )
+      continue;
+    seen.add(edit.slug);
+    kept.push({
+      slug: edit.slug,
+      title: edit.title.trim(),
+      summary: edit.summary.replaceAll("\n", " ").trim(),
+      body,
+    });
+  }
+  return kept.slice(0, MAX_EDITS);
+};
+
+export interface MaintainRun {
+  readonly projectId: string;
+  /** Memory entries read by this run's ingest. */
+  readonly ingested: number;
+  /** Pages proposed by this run's ingest and lint together. */
+  readonly proposed: number;
+  readonly linted: boolean;
+  readonly error?: string;
+}
+
+const entrySummary = (e: MemoryEntry) => ({
+  id: e.id,
+  type: e.type,
+  title: e.title,
+  content: e.content,
+});
+
+const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowMs: number) =>
+  Effect.gen(function* () {
+    const kb = yield* KnowledgeBaseRepository;
+    const memory = yield* MemoryRepository;
+    const maintainer = yield* WikiMaintainer;
+    const kv = yield* KeyValueStore;
+    const at = new Date(nowMs).toISOString();
+
+    const load = Effect.gen(function* () {
+      const all = yield* kb.listPages(project.id);
+      const schema = all.find((p) => p.slug === SCHEMA_SLUG)?.body ?? "";
+      const pages = all
+        .filter((p) => p.slug !== SCHEMA_SLUG)
+        .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, MAX_CONTEXT_PAGES);
+      const bodies = new Map(all.map((p) => [p.slug, p.body]));
+      return {
+        context: {
+          projectName: project.name,
+          projectContext: project.customInstructions,
+          schema,
+          pages,
+        },
+        bodies,
+        pageCount: all.length,
+      };
+    });
+
+    let proposed = 0;
+    const entries = yield* memory.listUningested(project.id, config.batchSize);
+    if (entries.length > 0) {
+      const { context, bodies } = yield* load;
+      const proposal = yield* maintainer.ingest({ ...context, entries: entries.map(entrySummary) });
+      const edits = sanitizeEdits(proposal.edits, bodies);
+      if (edits.length > 0) {
+        yield* proposeKbEdits({
+          projectId: project.id,
+          reason: proposal.reason.trim() || "Filed new memory entries",
+          sourceRef: entries.map((e) => e.id).join(","),
+          kind: "ingest",
+          edits,
+        });
+        proposed += edits.length;
+      }
+      // Read, whether or not they changed a page: most entries are not worth one.
+      yield* memory.markIngested(
+        entries.map((e) => e.id),
+        at,
+      );
+    }
+
+    // Lint waits for a run with nothing to ingest, so it never reads pages that were just written.
+    let linted = false;
+    const lastLint = yield* kv.get(`kb:lint:${project.id}`);
+    if (
+      entries.length === 0 &&
+      (lastLint === undefined || nowMs - Date.parse(lastLint) >= config.lintEveryMs)
+    ) {
+      const { context, bodies, pageCount } = yield* load;
+      if (pageCount >= 2) {
+        const proposal = yield* maintainer.lint(context);
+        const edits = sanitizeEdits(proposal.edits, bodies);
+        if (edits.length > 0) {
+          yield* proposeKbEdits({
+            projectId: project.id,
+            reason: proposal.reason.trim() || "Lint pass",
+            kind: "lint",
+            edits,
+          });
+          proposed += edits.length;
+        }
+        yield* kv.set(`kb:lint:${project.id}`, at);
+        linted = true;
+      }
+    }
+    return { projectId: project.id, ingested: entries.length, proposed, linted } as MaintainRun;
+  });
+
+/**
+ * The Knowledge Base maintainer's pass, run every minute: for each project with
+ * `knowledgeMaintain` on, files the memory entries it has not read into pages (a batch at a
+ * time, oldest first, so turning it on backfills) and, once a week and on a run with nothing
+ * left to read, lints the pages. Edits go
+ * through `proposeKbEdits`: new pages apply at once, rewrites wait for an admin. A failed pass
+ * is retried after `retryAfterMs`.
+ */
+export const maintainKnowledge = (config: KnowledgeMaintainConfig = DEFAULT_KNOWLEDGE_MAINTAIN) =>
+  Effect.gen(function* () {
+    const kv = yield* KeyValueStore;
+    const nowMs = (yield* Effect.flatMap(Clock, (c) => c.now)).getTime();
+    const projects = (yield* Effect.flatMap(ProjectRepository, (r) => r.list)).filter(
+      (p) => p.knowledgeMaintain && p.status === "active",
+    );
+    const runs: MaintainRun[] = [];
+    for (const project of projects) {
+      if (yield* kv.get(`kb:retry:${project.id}`)) continue;
+      const locked = yield* kv.setIfAbsent(`kb:lock:${project.id}`, "1", { ttlSeconds: 300 });
+      if (!locked) continue;
+      const run = yield* maintainProject(project, config, nowMs).pipe(
+        Effect.catchTag("KbMaintainerError", (e) =>
+          Effect.gen(function* () {
+            yield* Effect.logWarning(
+              `knowledge base maintainer failed for ${project.id}`,
+              e.message,
+            );
+            yield* kv.set(`kb:retry:${project.id}`, "1", {
+              ttlSeconds: Math.max(60, Math.round(config.retryAfterMs / 1000)),
+            });
+            return {
+              projectId: project.id,
+              ingested: 0,
+              proposed: 0,
+              linted: false,
+              error: e.message,
+            } as MaintainRun;
+          }),
+        ),
+        Effect.ensuring(kv.delete(`kb:lock:${project.id}`)),
+      );
+      runs.push(run);
+    }
+    return runs;
+  });

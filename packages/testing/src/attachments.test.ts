@@ -53,6 +53,7 @@ const setup = (options: Parameters<typeof makeTestLayer>[0] = {}) => {
       defaultResponseChannelId: null,
       channelDigest: true,
       channelDigestNotify: false,
+      knowledgeMaintain: false,
       status: "active",
       createdBy: null,
       createdAt: T0,

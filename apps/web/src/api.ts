@@ -93,6 +93,7 @@ export interface ProjectPatch {
   readonly customInstructions?: string;
   readonly channelDigest?: boolean;
   readonly channelDigestNotify?: boolean;
+  readonly knowledgeMaintain?: boolean;
 }
 
 /** A Coordinator error response: HTTP status plus its tagged error name. */
