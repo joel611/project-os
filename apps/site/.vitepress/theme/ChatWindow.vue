@@ -17,6 +17,8 @@ export type ChatItem = {
   // A "break" skips time and clears the conversation before it.
   view?: "email" | "search" | "thread" | "terminal" | "digest" | "break";
   facts?: string[][]; // digest
+  draft?: string; // digest: the text being saved
+  sources?: { sender: string; quote: string; tag: string }[]; // digest: messages it is hooked to
   subject?: string; // email
   lines?: string[]; // thread messages, search matches or terminal output
   busy: string; // shown in the processing bubble before the message lands
@@ -42,7 +44,7 @@ const READ_MS = {
   search: 2800,
   thread: 2500,
   terminal: 4600,
-  digest: 4200,
+  digest: 8200,
   break: 2600,
 };
 
@@ -204,6 +206,8 @@ const avatar = (name: string): IconName =>
               class="view"
               :title="m.text"
               :facts="m.facts!"
+              :draft="m.draft!"
+              :sources="m.sources!"
               :live="live(i)"
             />
             <EmailCard

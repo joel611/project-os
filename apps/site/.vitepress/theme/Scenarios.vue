@@ -328,11 +328,24 @@ const scenarios: Scenario[] = [
         view: "digest",
         text: "Digest: memory point saved",
         busy: "ProjectOS is digesting the discussion…",
+        draft:
+          "Build export as a background job that emails a link, because large reports would time out on click.",
         facts: [
           ["Decision", "Build export as a background job that emails a link"],
           ["Why", "Large reports would time out on click"],
           ["Who", "Project manager, Developer A, Developer B"],
-          ["Source", "Links to the original messages"],
+        ],
+        sources: [
+          {
+            sender: "Project manager",
+            quote: "Agreed. Let's build the background job.",
+            tag: "Decided",
+          },
+          {
+            sender: "Developer B",
+            quote: "Large reports would time out. A background job that emails a link is safer.",
+            tag: "Raised it",
+          },
         ],
       },
       {
