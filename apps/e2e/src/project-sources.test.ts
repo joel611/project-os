@@ -152,6 +152,16 @@ describe("project source aliases", () => {
       }),
     ).toMatchObject({ type: "discord_channel", externalId: channelId, alias: "project-os" });
 
+    const otherId = await stack.linkChannel("chan-2");
+    expect(
+      await stack.json("POST", `/projects/${otherId}/sources`, {
+        type: "discord_channel",
+        externalId: channelId,
+        name: "taken",
+        alias: "taken",
+      }),
+    ).toMatchObject({ error: "SourceAlreadyLinked" });
+
     expect(await stack.admin.updateSource({ projectId, alias: "project-os" })).toMatch(
       /Say which type: github_repo, discord_channel/,
     );
