@@ -66,6 +66,8 @@ describe("/source-add slash command", () => {
     expect((await run({ link: "not a link" })).content).toMatch(
       /isn't a GitHub repo or Google Drive/,
     );
+    const channel = "https://discord.com/channels/123456789012345678/223456789012345678";
+    expect((await run({ link: channel })).content).toMatch(/isn't a GitHub repo or Google Drive/);
     expect(await sources()).toEqual([]);
   });
 
@@ -78,7 +80,9 @@ describe("/source-add slash command", () => {
     expect((await run({ link: "acme/web" }, { ...ada, channelId: "other-chan" })).content).toBe(
       "That GitHub repo is already linked to another project.",
     );
-    expect((await run({ link: "other/web" })).content).toMatch(/already has a source called `web`/);
+    expect((await run({ link: "other/web" })).content).toMatch(
+      /already has a GitHub repo called `web`/,
+    );
     expect((await run({ link: "acme/api", alias: "Not OK!" })).content).toMatch(/alias is/);
     expect(await run({ link: "acme/api" }, { ...ada, channelId: "random" })).toEqual({
       content: "/source-add only works in a project's channel.",

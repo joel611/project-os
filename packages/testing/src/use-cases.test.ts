@@ -896,6 +896,12 @@ describe("project sources", () => {
           externalId: "c9",
           name: "#Design Docs",
         });
+        const suffixed = yield* addSource({
+          projectId: "p1",
+          type: "discord_channel",
+          externalId: "c11",
+          name: "#Design Docs",
+        });
         const fromType = yield* addSource({
           projectId: "p1",
           type: "discord_channel",
@@ -905,9 +911,9 @@ describe("project sources", () => {
         const taken = yield* Effect.flip(
           addSource({
             projectId: "p1",
-            type: "github_repo",
-            externalId: "acme/web",
-            name: "acme/web",
+            type: "google_drive_folder",
+            externalId: "2AbCdEfGhIjK",
+            name: "Another folder",
             alias: "design-docs",
           }),
         );
@@ -920,11 +926,12 @@ describe("project sources", () => {
             alias: "no good!",
           }),
         );
-        return { named, fromName, fromType, taken, invalid };
+        return { named, fromName, suffixed, fromType, taken, invalid };
       }),
     );
     expect(value.named).toMatchObject({ alias: "design-docs", description: "specs and mockups" });
-    expect(value.fromName).toMatchObject({ alias: "design-docs-2", description: null });
+    expect(value.fromName).toMatchObject({ alias: "design-docs", description: null });
+    expect(value.suffixed.alias).toBe("design-docs-2");
     expect(value.fromType.alias).toBe("discord");
     expect(value.taken._tag).toBe("SourceAliasTaken");
     expect(value.invalid._tag).toBe("InvalidSourceAlias");

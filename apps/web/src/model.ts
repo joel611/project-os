@@ -87,6 +87,7 @@ export const relativeTime = (iso: string, now: Date): string => {
 export interface SourceInput extends DetectedSource {
   readonly alias: string;
   readonly description?: string;
+  readonly isDefaultResponse?: boolean;
 }
 
 /** Same rule as the Coordinator: lowercase letters and digits joined by `-` or `_`, ≤ 40 chars. */
@@ -120,7 +121,8 @@ export const checkSource = (
     return { kind: "duplicate", input: detected };
   const alias = normalizeAlias(raw.alias);
   if (!alias) return { kind: "bad_alias" };
-  if (existing.some((s) => s.alias === alias)) return { kind: "alias_taken", alias };
+  if (existing.some((s) => s.type === detected.type && s.alias === alias))
+    return { kind: "alias_taken", alias };
   const description = raw.description?.trim();
   return { kind: "ok", input: { ...detected, alias, ...(description ? { description } : {}) } };
 };

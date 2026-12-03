@@ -220,10 +220,6 @@ describe("projects and sources", () => {
         ...body,
       });
     expect((await add({})).status).toBe(400);
-    expect(await add({ alias: "ACME" })).toMatchObject({
-      status: 409,
-      body: { error: "SourceAliasTaken" },
-    });
     expect(await add({ alias: "not ok!" })).toMatchObject({
       status: 400,
       body: { error: "InvalidSourceAlias" },
@@ -231,6 +227,10 @@ describe("projects and sources", () => {
     expect(await add({ alias: " Web Site " })).toMatchObject({
       status: 201,
       body: { alias: "web-site", description: null },
+    });
+    expect(await add({ externalId: "acme/api", alias: "WEB-SITE" })).toMatchObject({
+      status: 409,
+      body: { error: "SourceAliasTaken" },
     });
     const got = await call(app, "GET", `/projects/${project.id}`);
     expect(got.body.sources.map((s: { alias: string }) => s.alias).toSorted()).toEqual([
@@ -261,7 +261,13 @@ describe("projects and sources", () => {
     expect(await patch({ description: null })).toMatchObject({
       body: { alias: "team-chat", description: null },
     });
-    expect(await patch({ alias: "web" })).toMatchObject({
+    await call(app, "POST", `/projects/${project.id}/sources`, {
+      type: source.type,
+      externalId: "c-ops",
+      name: "#ops",
+      alias: "ops",
+    });
+    expect(await patch({ alias: "ops" })).toMatchObject({
       status: 409,
       body: { error: "SourceAliasTaken" },
     });

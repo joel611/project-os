@@ -70,13 +70,13 @@ const Problems = ({ lines }: { lines: ReadonlyArray<string> }) =>
   );
 
 const INVALID_LINK =
-  "Not a GitHub repo or Google Drive folder link. Try owner/repo, github.com/owner/repo or a Drive folder URL.";
+  "Not a GitHub repo, Google Drive folder or Discord channel link. Try owner/repo, a Drive folder URL or a channel link.";
 
 const sourceProblem = (e: Error, alias: string, externalId?: string) =>
   e instanceof ApiError && e.code === "SourceAlreadyLinked"
     ? `${externalId ?? "That source"} is already linked to another project.`
     : e instanceof ApiError && e.code === "SourceAliasTaken"
-      ? `Another source in this project is already called "${alias}".`
+      ? `Another source of this type is already called "${alias}".`
       : e instanceof ApiError && e.code === "InvalidSourceAlias"
         ? ALIAS_HINT
         : e instanceof ApiError && e.code === "InvalidSourceLink"
@@ -293,12 +293,11 @@ export const ProjectSources = ({
   projectId: string;
   sources: ReadonlyArray<ProjectSource>;
 }) => {
-  const [adding, setAdding] = useState<"github" | "google_drive" | "any" | null>(null);
+  const [adding, setAdding] = useState<AddProvider | null>(null);
   const groups = groupSources(sources);
   const providers: SourceProvider[] = [
-    "github",
-    "google_drive",
-    ...groups.map((g) => g.provider).filter((p) => p !== "github" && p !== "google_drive"),
+    ...ADDABLE_PROVIDERS,
+    ...groups.map((g) => g.provider).filter((p) => !isAddable(p)),
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -318,7 +317,7 @@ export const ProjectSources = ({
       )}
       {providers.map((provider) => {
         const group = groups.find((g) => g.provider === provider)?.sources ?? [];
-        const canAdd = provider === "github" || provider === "google_drive";
+        const canAdd = isAddable(provider);
         const { Logo, label } = PROVIDER_META[provider];
         const headingId = `sources-${provider}`;
         return (
@@ -357,7 +356,7 @@ export const ProjectSources = ({
                 className="flex w-full items-center gap-2 rounded-xl border border-dashed p-5 text-sm text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground"
               >
                 <Plus className="size-4" />
-                Add your first {provider === "github" ? "repository" : "folder"}
+                Add your first {canAdd ? ADD_FORM[provider].noun : "source"}
               </button>
             )}
           </section>
@@ -365,6 +364,36 @@ export const ProjectSources = ({
       })}
     </div>
   );
+};
+
+const ADDABLE_PROVIDERS = ["github", "google_drive", "discord"] as const;
+type AddableProvider = (typeof ADDABLE_PROVIDERS)[number];
+type AddProvider = AddableProvider | "any";
+
+const isAddable = (p: SourceProvider): p is AddableProvider =>
+  (ADDABLE_PROVIDERS as ReadonlyArray<SourceProvider>).includes(p);
+
+const ADD_FORM: Record<AddProvider, { noun: string; linkLabel: string; placeholder: string }> = {
+  github: {
+    noun: "repository",
+    linkLabel: "GitHub repo link",
+    placeholder: "https://github.com/owner/repo",
+  },
+  google_drive: {
+    noun: "folder",
+    linkLabel: "Google Drive folder link",
+    placeholder: "https://drive.google.com/drive/folders/…",
+  },
+  discord: {
+    noun: "channel",
+    linkLabel: "Discord channel link",
+    placeholder: "https://discord.com/channels/…",
+  },
+  any: {
+    noun: "source",
+    linkLabel: "Source link",
+    placeholder: "Paste a GitHub repo, Drive folder or Discord channel link",
+  },
 };
 
 const AddSource = ({
@@ -375,7 +404,7 @@ const AddSource = ({
 }: {
   projectId: string;
   sources: ReadonlyArray<ProjectSource>;
-  provider: "github" | "google_drive" | "any";
+  provider: AddProvider;
   onDone: () => void;
 }) => {
   const qc = useQueryClient();
@@ -404,7 +433,10 @@ const AddSource = ({
     const check = checkSource({ link: text, alias, description }, sources);
     if (check.kind === "ok") {
       setProblem(null);
-      add.mutate(check.input);
+      // A project with nowhere to reply takes the first channel linked to it.
+      const takesReplies =
+        check.input.type === "discord_channel" && !sources.some((s) => s.isDefaultResponse);
+      add.mutate(takesReplies ? { ...check.input, isDefaultResponse: true } : check.input);
       return;
     }
     setProblem(
@@ -415,7 +447,7 @@ const AddSource = ({
             ? ALIAS_HINT
             : "Give it an alias that says what it's for, e.g. design-docs."
           : check.kind === "alias_taken"
-            ? `Another source in this project is already called "${check.alias}".`
+            ? `Another source of this type is already called "${check.alias}".`
             : INVALID_LINK,
     );
   };
@@ -430,14 +462,8 @@ const AddSource = ({
       <Input
         id="source-link"
         autoFocus
-        aria-label="GitHub repo or Google Drive folder link"
-        placeholder={
-          provider === "github"
-            ? "https://github.com/owner/repo"
-            : provider === "google_drive"
-              ? "https://drive.google.com/drive/folders/…"
-              : "Paste a GitHub repo or Google Drive folder link"
-        }
+        aria-label={ADD_FORM[provider].linkLabel}
+        placeholder={ADD_FORM[provider].placeholder}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -446,7 +472,8 @@ const AddSource = ({
         }}
       />
       <p className="text-xs text-muted-foreground">
-        GitHub repositories and Google Drive folders are detected automatically.
+        GitHub repositories, Google Drive folders and Discord channels are detected automatically.
+        For a channel, right-click it in Discord and choose Copy Link.
       </p>
       {detected && !problem && (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -474,7 +501,7 @@ const AddSource = ({
           }}
         />
         <p className="text-xs text-muted-foreground">
-          Unique in this project. Agents and people refer to the source by it.
+          Unique among sources of the same type. Agents and people refer to the source by it.
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -694,7 +721,7 @@ export const SettingsPage = ({ projectId }: { projectId: string }) => {
           </Section>
           <Section
             title={`Sources · ${detail.data.sources.length}`}
-            hint="Repos and Drive folders this project reads from. Workers refer to them by alias."
+            hint="Repos, Drive folders and channels this project uses. Workers refer to them by alias."
           >
             <ProjectSources projectId={projectId} sources={detail.data.sources} />
           </Section>

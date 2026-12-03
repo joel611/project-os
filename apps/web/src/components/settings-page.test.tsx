@@ -43,7 +43,7 @@ it("always shows supported providers and plus actions when empty", () => {
   expect(screen.getByRole("region", { name: "Google Drive" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add GitHub" }).querySelector("svg")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add Google Drive" })).toBeTruthy();
-  expect(screen.queryByLabelText("Source link")).toBeNull();
+  expect(screen.queryByLabelText(/ link$/)).toBeNull();
 });
 
 it("groups linked sources without hiding empty providers", () => {
@@ -55,7 +55,7 @@ it("groups linked sources without hiding empty providers", () => {
 it("opens a focused form and still auto-detects either provider", () => {
   show();
   fireEvent.click(screen.getByRole("button", { name: "Add Google Drive" }));
-  const link = screen.getByLabelText("Source link");
+  const link = screen.getByLabelText("Google Drive folder link");
   expect(document.activeElement).toBe(link);
   fireEvent.change(link, { target: { value: "https://github.com/acme/web" } });
   expect((screen.getByLabelText("Alias") as HTMLInputElement).value).toBe("web");
@@ -67,7 +67,7 @@ it("opens a focused form and still auto-detects either provider", () => {
   expect(screen.getByText("Google Drive folder · 1AbCdEfGhIjK")).toBeTruthy();
   expect((screen.getByLabelText("Alias") as HTMLInputElement).value).toBe("design-docs");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByLabelText("Source link")).toBeNull();
+  expect(screen.queryByLabelText(/ link$/)).toBeNull();
 });
 
 it("submits a detected source and closes the form on success", async () => {
@@ -88,17 +88,36 @@ it("submits a detected source and closes the form on success", async () => {
       }),
     ),
   );
-  await waitFor(() => expect(screen.queryByLabelText("Source link")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText(/ link$/)).toBeNull());
 });
 
 it("keeps duplicate validation before sending a source", () => {
   const add = vi.spyOn(api, "addSource");
   show([repo]);
   fireEvent.click(screen.getByRole("button", { name: "Add GitHub" }));
-  fireEvent.change(screen.getByLabelText("Source link"), {
+  fireEvent.change(screen.getByLabelText("GitHub repo link"), {
     target: { value: "https://github.com/acme/web" },
   });
   fireEvent.click(screen.getAllByRole("button", { name: "Add source" })[1]!);
   expect(screen.getByRole("alert").textContent).toContain("already linked");
   expect(add).not.toHaveBeenCalled();
+});
+
+const channelLink = "https://discord.com/channels/123456789012345678/223456789012345678";
+
+it.each([
+  ["takes replies when the project has no reply channel", [repo], true],
+  ["leaves the existing reply channel alone", [{ ...repo, isDefaultResponse: true }], undefined],
+])("links a Discord channel under a repo's alias and %s", async (_, sources, takesReplies) => {
+  const add = vi.spyOn(api, "addSource").mockResolvedValue(repo);
+  show(sources);
+  fireEvent.click(screen.getByRole("button", { name: "Add Discord" }));
+  fireEvent.change(screen.getByLabelText("Discord channel link"), {
+    target: { value: channelLink },
+  });
+  fireEvent.change(screen.getByLabelText("Alias"), { target: { value: "web" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Add source" })[1]!);
+  await waitFor(() => expect(add).toHaveBeenCalled());
+  expect(add.mock.calls[0]![1]).toMatchObject({ type: "discord_channel", alias: "web" });
+  expect(add.mock.calls[0]![1].isDefaultResponse).toBe(takesReplies);
 });
