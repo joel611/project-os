@@ -2,6 +2,8 @@ import { ProjectSourceType, TicketStatus } from "@project-os/contracts";
 import {
   addSource,
   updateProject as updateProjectUseCase,
+  renameProject as renameProjectUseCase,
+  type AuditActor,
   Clock,
   createProject as createProjectUseCase,
   ProjectRepository,
@@ -28,6 +30,11 @@ export const UpdateProjectBody = Schema.Struct({
   customInstructions: Schema.optionalKey(Schema.String),
   channelDigest: Schema.optionalKey(Schema.Boolean),
   channelDigestNotify: Schema.optionalKey(Schema.Boolean),
+});
+
+export const RenameProjectBody = Schema.Struct({
+  name: Schema.NonEmptyString,
+  renameChannel: Schema.Boolean,
 });
 
 export const CreateSourceBody = Schema.Struct({
@@ -83,6 +90,12 @@ export const createProject = (body: typeof CreateProjectBody.Type) => createProj
 
 export const updateProject = (projectId: string, body: typeof UpdateProjectBody.Type) =>
   updateProjectUseCase({ projectId, ...body });
+
+export const renameProject = (
+  projectId: string,
+  body: typeof RenameProjectBody.Type,
+  actor: AuditActor,
+) => renameProjectUseCase({ projectId, ...body, actor });
 
 export const listProjects = Effect.flatMap(ProjectRepository, (repo) => repo.list);
 

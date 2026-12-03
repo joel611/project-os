@@ -73,6 +73,10 @@ createReplyApp(
     return { messageId: `fake-prompt-${++fakePrompts}` };
   },
   async () => [],
+  async ({ channelId, name }) => {
+    console.log(`\n[bot renamed ${channelId} to #${name}]`);
+    return { channelId, name };
+  },
 ).listen(port);
 
 const click = async (choice: number) => {

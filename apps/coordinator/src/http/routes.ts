@@ -109,6 +109,8 @@ import {
   getWorker,
   listWorkers,
   UpdateProjectBody,
+  RenameProjectBody,
+  renameProject,
   updateProject,
   UpdateStatusBody,
 } from "./admin.ts";
@@ -512,6 +514,17 @@ export const httpRoutes = ({
         ),
       ),
     )
+    .post("/projects/:id/rename", async ({ params, body, request, set }) => {
+      const actor = await adminActor(request);
+      return reply(
+        set,
+        toResult(
+          decode(RenameProjectBody, body).pipe(
+            Effect.flatMap((rename) => renameProject(params.id, rename, actor)),
+          ),
+        ),
+      );
+    })
     .get("/projects/:id/memory", ({ params, set }) =>
       reply(set, toResult(listProjectMemory(params.id))),
     )

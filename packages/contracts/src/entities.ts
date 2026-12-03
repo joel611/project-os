@@ -148,6 +148,17 @@ export type Project = typeof Project.Type;
 export const SourceDirection = Schema.Literals(["inbound", "outbound", "both"]);
 export type SourceDirection = typeof SourceDirection.Type;
 
+/** What renaming a project did; the channel part is only meaningful when it was asked for. */
+export const ProjectRenamed = Schema.Struct({
+  project: Project,
+  channelRenamed: Schema.Boolean,
+  /** The channel's new name, Discord's spelling. */
+  channelName: Schema.NullOr(Schema.String),
+  /** Why the channel could not be renamed; the project itself was renamed regardless. */
+  channelError: Schema.NullOr(Schema.String),
+});
+export type ProjectRenamed = typeof ProjectRenamed.Type;
+
 export const ProjectSource = Schema.Struct({
   id: Id,
   projectId: Id,

@@ -75,6 +75,14 @@ export const CreateChannelInstruction = Schema.Struct({
 });
 export type CreateChannelInstruction = typeof CreateChannelInstruction.Type;
 
+/** Asks a Channel Adapter to rename an existing channel. */
+export const RenameChannelInstruction = Schema.Struct({
+  channelType: ChannelType,
+  channelId: Schema.String,
+  name: Schema.String,
+});
+export type RenameChannelInstruction = typeof RenameChannelInstruction.Type;
+
 /** The channel a Channel Adapter created. `name` is the platform's final spelling. */
 export const CreatedChannel = Schema.Struct({
   channelId: Schema.String,

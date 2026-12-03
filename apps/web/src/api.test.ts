@@ -179,6 +179,14 @@ describe("makeApi", () => {
     };
     const fetchFn = (async (url: string, init?: RequestInit) => {
       seen.push({ url, init });
+      if (url.endsWith("/rename")) {
+        return Response.json({
+          project,
+          channelRenamed: true,
+          channelName: "beta",
+          channelError: null,
+        });
+      }
       const isProject = init?.method === "PATCH" && !url.includes("/sources/");
       return Response.json(isProject ? project : source, { status: 200 });
     }) as typeof fetch;
@@ -191,15 +199,19 @@ describe("makeApi", () => {
       alias: "web",
     });
     await api.updateSource("p1", "s1", { description: "the marketing site" });
+    expect((await api.renameProject("p1", { name: "Beta", renameChannel: true })).channelName).toBe(
+      "beta",
+    );
     expect(await api.removeSource("p1", "s1")).toEqual(source);
     expect(seen.map((s) => [s.url, s.init?.method])).toEqual([
       ["/api/projects/p1", "PATCH"],
       ["/api/projects/p1/sources", "POST"],
       ["/api/projects/p1/sources/s1", "PATCH"],
+      ["/api/projects/p1/rename", "POST"],
       ["/api/projects/p1/sources/s1", "DELETE"],
     ]);
-    expect(seen[3]?.init?.body).toBeUndefined();
-    expect(seen[3]?.init?.headers).not.toHaveProperty("content-type");
+    expect(seen[4]?.init?.body).toBeUndefined();
+    expect(seen[4]?.init?.headers).not.toHaveProperty("content-type");
     expect(JSON.parse(String(seen[2]?.init?.body))).toEqual({ description: "the marketing site" });
     expect(JSON.parse(String(seen[0]?.init?.body))).toEqual({ name: "Acme" });
   });

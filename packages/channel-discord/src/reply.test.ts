@@ -105,6 +105,54 @@ const create = (app: ReturnType<typeof createReplyApp>, body: unknown) =>
     }),
   );
 
+const rename = (app: ReturnType<typeof createReplyApp>, body: unknown) =>
+  app.handle(
+    new Request("http://localhost/channels/rename", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+describe("channels/rename endpoint", () => {
+  const instruction = { channelType: "discord", channelId: "c1", name: "beta" };
+  const noop = async () => {};
+  const withRename = (fn: Parameters<typeof createReplyApp>[6]) =>
+    createReplyApp(noop, undefined, undefined, undefined, undefined, undefined, fn);
+
+  it("renames the channel and returns its final name", async () => {
+    const app = withRename(async ({ channelId, name }) => ({ channelId, name }));
+    const res = await rename(app, instruction);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ channelId: "c1", name: "beta" });
+  });
+
+  it("rejects invalid bodies and non-discord channel types", async () => {
+    const app = withRename(async ({ channelId, name }) => ({ channelId, name }));
+    expect((await rename(app, { nope: 1 })).status).toBe(400);
+    expect((await rename(app, { ...instruction, channelType: "email" })).status).toBe(400);
+  });
+
+  it("answers 501 when the adapter can't rename channels", async () => {
+    expect((await rename(withRename(undefined), instruction)).status).toBe(501);
+  });
+
+  it("returns 502 with Discord's error, or a generic one", async () => {
+    const failing = withRename(async () => {
+      throw new Error("Missing Permissions");
+    });
+    const res = await rename(failing, instruction);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "Missing Permissions" });
+    const odd = withRename(async () => {
+      throw "x";
+    });
+    expect(await (await rename(odd, instruction)).json()).toEqual({
+      error: "discord channel rename failed",
+    });
+  });
+});
+
 describe("channels endpoint", () => {
   it("creates a channel and returns its id and final name", async () => {
     const names: string[] = [];

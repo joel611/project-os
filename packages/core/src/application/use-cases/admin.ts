@@ -1,5 +1,5 @@
 import { Effect, Result } from "effect";
-import { normalizeGithubRepo } from "@project-os/contracts";
+import { channelNameFrom, normalizeGithubRepo, slugFrom } from "@project-os/contracts";
 import {
   aliasFrom,
   InvalidSourceAlias,
@@ -20,6 +20,7 @@ import {
   ProjectSourceRepository,
 } from "../ports/index.ts";
 import { CHANNEL_SOURCE_TYPES } from "./channels.ts";
+import { audit, type AuditActor } from "./audit.ts";
 import { nowIso } from "./tickets.ts";
 
 export const createProject = (input: {
@@ -66,6 +67,81 @@ export const updateProject = (input: {
       channelDigestNotify: input.channelDigestNotify ?? current.channelDigestNotify,
       updatedAt: yield* nowIso,
     });
+  });
+
+/**
+ * Renames a project and, when its slug was set, re-derives the slug from the new name. With
+ * `renameChannel`, also renames its default Discord channel to match (Discord spelling) and
+ * keeps the source's display name in step. The project keeps its new name when the channel
+ * can't be renamed: `channelError` then says why, `channelRenamed` is false.
+ */
+export const renameProject = (input: {
+  readonly projectId: string;
+  readonly name: string;
+  readonly renameChannel: boolean;
+  readonly actor: AuditActor;
+}) =>
+  Effect.gen(function* () {
+    const name = input.name.trim();
+    const before = yield* (yield* ProjectRepository).get(input.projectId);
+    const slug = before.slug === null ? null : slugFrom(name) || before.slug;
+    const project = yield* updateProject({ projectId: input.projectId, name, slug });
+
+    let channelName: string | null = null;
+    let channelError: string | null = null;
+    if (input.renameChannel) {
+      const sources = yield* (yield* ProjectSourceRepository).listByProject(input.projectId);
+      const source = sources.find(
+        (s) => s.isDefaultResponse && s.type === CHANNEL_SOURCE_TYPES.discord,
+      );
+      const wanted = channelNameFrom(name);
+      if (source === undefined) {
+        channelError = "This project has no linked Discord channel.";
+      } else if (wanted === "") {
+        channelError = "The name has no letters or digits a Discord channel name can use.";
+      } else {
+        const renamed = yield* Effect.result(
+          (yield* ChannelGateway).renameChannel({
+            channelType: "discord",
+            channelId: source.externalId,
+            name: wanted,
+          }),
+        );
+        if (Result.isFailure(renamed)) {
+          channelError = renamed.failure.message;
+        } else {
+          channelName = renamed.success.name;
+          yield* (yield* ProjectSourceRepository).update(input.projectId, source.id, {
+            name: `#${channelName}`,
+            updatedAt: yield* nowIso,
+          });
+        }
+      }
+    }
+
+    const channelRenamed = channelName !== null;
+    yield* audit({
+      kind: "project",
+      action: "renamed",
+      actor: input.actor,
+      projectId: input.projectId,
+      summary: `Renamed project "${before.name}" to "${name}"${
+        input.renameChannel
+          ? channelRenamed
+            ? ` and its channel to #${channelName}`
+            : " (channel rename failed)"
+          : ""
+      }`,
+      payload: {
+        from: before.name,
+        to: name,
+        slug: project.slug,
+        renameChannel: input.renameChannel,
+        channelName,
+        channelError,
+      },
+    });
+    return { project, channelRenamed, channelName, channelError } as const;
   });
 
 /** Validates and normalizes a caller's alias (see `normalizeAlias`). */

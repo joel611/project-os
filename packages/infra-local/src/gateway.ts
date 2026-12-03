@@ -8,6 +8,7 @@ import {
 import {
   AttachmentsResolveFailed,
   ChannelCreateFailed,
+  ChannelRenameFailed,
   PromptSendFailed,
   ReactionFailed,
   ThreadCreateFailed,
@@ -86,6 +87,12 @@ export const makeHttpChannelGateway = (
       try: () => postForResult(config, request, "/channels", decodeCreated, "channel"),
       catch: (err) =>
         new ChannelCreateFailed({ channelType: request.channelType, message: messageOf(err) }),
+    }),
+  renameChannel: (request) =>
+    Effect.tryPromise({
+      try: () => postForResult(config, request, "/channels/rename", decodeCreated, "channel"),
+      catch: (err) =>
+        new ChannelRenameFailed({ channelType: request.channelType, message: messageOf(err) }),
     }),
   createThread: (request) =>
     Effect.tryPromise({

@@ -51,6 +51,8 @@ export const makeTestLayer = (options?: {
   readonly classifier?: Layer.Layer<IntentClassifier>;
   /** Make `ChannelGateway.createChannel` fail with this message. */
   readonly failChannelCreate?: string;
+  /** Make `ChannelGateway.renameChannel` fail with this message. */
+  readonly failChannelRename?: string;
   /** Make `ChannelGateway.createThread` fail with this message. */
   readonly failThreadCreate?: string;
   /** Make `ChannelGateway.react` fail with this message. */
@@ -90,6 +92,7 @@ export const makeTestLayer = (options?: {
   });
   const gateway = makeChannelGatewayRecording({
     ...(options?.failChannelCreate === undefined ? {} : { failCreate: options.failChannelCreate }),
+    ...(options?.failChannelRename === undefined ? {} : { failRename: options.failChannelRename }),
     ...(options?.failThreadCreate === undefined ? {} : { failThread: options.failThreadCreate }),
     ...(options?.failReact === undefined ? {} : { failReact: options.failReact }),
     ...(options?.failPrompt === undefined ? {} : { failPrompt: options.failPrompt }),
@@ -153,6 +156,7 @@ export const makeTestLayer = (options?: {
     sidekickCalls: sidekick.calls,
     sent: gateway.sent,
     createdChannels: gateway.created,
+    renamedChannels: gateway.renamed,
     launched,
     /** Every `WorkerLauncher.launch` call, including the ones that failed. */
     launchAttempts,

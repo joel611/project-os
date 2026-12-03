@@ -10,6 +10,7 @@ import {
   MyEmail,
   MyTickets,
   Project,
+  ProjectRenamed,
   ProjectSource,
   Run,
   RunEvent,
@@ -271,6 +272,8 @@ export const makeApi = (
       get(since === null ? "/activity" : `/activity?since=${id(since)}`, ActivityFeed),
     updateProject: (projectId: string, patch: ProjectPatch) =>
       send(`/projects/${id(projectId)}`, Project, { method: "PATCH", json: patch }),
+    renameProject: (projectId: string, input: { name: string; renameChannel: boolean }) =>
+      send(`/projects/${id(projectId)}/rename`, ProjectRenamed, { method: "POST", json: input }),
     addSource: (projectId: string, source: SourceInput) =>
       send(`/projects/${id(projectId)}/sources`, ProjectSource, { method: "POST", json: source }),
     updateSource: (projectId: string, sourceId: string, patch: SourcePatch) =>

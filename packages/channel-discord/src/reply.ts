@@ -4,6 +4,7 @@ import {
   CreateThreadInstruction,
   InboundAttachment,
   ReactInstruction,
+  RenameChannelInstruction,
   ResolveAttachmentsInstruction,
   PromptInstruction,
   ReplyInstruction,
@@ -36,6 +37,11 @@ export type PostToDiscord = (
 ) => Promise<void>;
 /** Creates a text channel; resolves to its id and Discord's final name. */
 export type CreateDiscordChannel = (name: string) => Promise<{ channelId: string; name: string }>;
+/** Renames a channel; resolves to its id and Discord's final name. */
+export type RenameDiscordChannel = (input: {
+  channelId: string;
+  name: string;
+}) => Promise<{ channelId: string; name: string }>;
 /** Starts a public thread on a message; resolves to the thread's id. */
 export type CreateDiscordThread = (input: {
   channelId: string;
@@ -63,6 +69,7 @@ export type PostDiscordPrompt = (
 
 const decode = Schema.decodeUnknownOption(ReplyInstruction);
 const decodeCreate = Schema.decodeUnknownOption(CreateChannelInstruction);
+const decodeRename = Schema.decodeUnknownOption(RenameChannelInstruction);
 const decodeThread = Schema.decodeUnknownOption(CreateThreadInstruction);
 const decodeReact = Schema.decodeUnknownOption(ReactInstruction);
 const decodeResolve = Schema.decodeUnknownOption(ResolveAttachmentsInstruction);
@@ -74,7 +81,7 @@ const decodePrompt = Schema.decodeUnknownOption(PromptInstruction);
  * `/threads` opens a thread on a message, `/reactions` reacts to one, `/prompts` posts a
  * question with buttons, `/attachments` re-reads a message for fresh file links. All execute
  * Coordinator instructions; no decisions are made here.
- * Without `createChannel` / `createThread` / `react` / `postPrompt` / `resolveAttachments`,
+ * Without `createChannel` / `renameChannel` / `createThread` / `react` / `postPrompt` / `resolveAttachments`,
  * that endpoint answers 501.
  */
 export const createReplyApp = (
@@ -84,6 +91,7 @@ export const createReplyApp = (
   react?: ReactInDiscord,
   postPrompt?: PostDiscordPrompt,
   resolveAttachments?: ResolveDiscordAttachments,
+  renameChannel?: RenameDiscordChannel,
 ) =>
   new Elysia()
     .post("/attachments", async ({ body, set }) => {
@@ -102,6 +110,24 @@ export const createReplyApp = (
       } catch (err) {
         set.status = 502;
         return { error: err instanceof Error ? err.message : "discord attachments read failed" };
+      }
+    })
+    .post("/channels/rename", async ({ body, set }) => {
+      const parsed = decodeRename(body);
+      if (parsed._tag === "None" || parsed.value.channelType !== "discord") {
+        set.status = 400;
+        return { error: "invalid rename channel instruction" };
+      }
+      if (!renameChannel) {
+        set.status = 501;
+        return { error: "this adapter can't rename channels" };
+      }
+      try {
+        const { channelId, name } = parsed.value;
+        return await renameChannel({ channelId, name });
+      } catch (err) {
+        set.status = 502;
+        return { error: err instanceof Error ? err.message : "discord channel rename failed" };
       }
     })
     .post("/reactions", async ({ body, set }) => {

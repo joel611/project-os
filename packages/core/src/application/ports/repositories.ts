@@ -174,12 +174,13 @@ export class ProjectSourceRepository extends Context.Service<
       projectId: string,
       sourceId: string,
     ) => Effect.Effect<ProjectSource, SourceNotFound>;
-    /** Changes a source's alias and/or description. Fails if the alias is taken in the project. */
+    /** Changes a source's alias, display name and/or description. Fails if the alias is taken in the project. */
     readonly update: (
       projectId: string,
       sourceId: string,
       patch: {
         readonly alias?: string;
+        readonly name?: string;
         readonly description?: string | null;
         readonly updatedAt: string;
       },

@@ -9,6 +9,7 @@ export const AUDIT_KINDS = [
   "worker",
   "ticket",
   "connection",
+  "project",
 ] as const;
 export const AuditKind = Schema.Literals(AUDIT_KINDS);
 export type AuditKind = typeof AuditKind.Type;
