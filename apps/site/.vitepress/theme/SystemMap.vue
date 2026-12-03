@@ -292,7 +292,9 @@ const chips = [
           A looping story. A question arrives from Discord or email. The Coordinator classifies it,
           opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the ticket
           and does the job, reading Google Drive, GitHub or ClickUp read-only through the
-          Coordinator, then reports back. The Coordinator sends the answer to the same Discord channel, or for email, the result to the project's Discord home channel, with at most a draft reply saved in the mailbox and never sent.
+          Coordinator, then reports back. The Coordinator sends the answer to the same Discord
+          channel, or for email, the result to the project's Discord home channel, with at most a
+          draft reply saved in the mailbox and never sent.
         </desc>
         <defs>
           <pattern id="sm-dots" width="22" height="22" patternUnits="userSpaceOnUse">
