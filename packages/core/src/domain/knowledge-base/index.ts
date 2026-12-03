@@ -47,16 +47,22 @@ export class KbEditInvalid extends Data.TaggedError("KbEditInvalid")<{
   readonly message: string;
 }> {}
 
-const LINK = /\[\[([^\]\n]+)\]\]/g;
-
-/** The distinct page slugs a markdown body links to with `[[slug]]`, in order of first use. */
+/**
+ * The distinct page slugs a markdown body links to with `[[slug]]`, in order of first use.
+ * Scans with `indexOf`, once through the text, so a body of repeated `[[` cannot make it slow.
+ */
 export const parseLinks = (body: string): ReadonlyArray<string> => {
   const slugs: string[] = [];
-  for (const match of body.matchAll(LINK)) {
-    const slug = match[1]!.trim();
+  let from = 0;
+  for (;;) {
+    const start = body.indexOf("[[", from);
+    if (start === -1) return slugs;
+    const end = body.indexOf("]]", start + 2);
+    if (end === -1) return slugs;
+    const slug = body.slice(start + 2, end).trim();
     if (KB_SLUG_PATTERN.test(slug) && !slugs.includes(slug)) slugs.push(slug);
+    from = end + 2;
   }
-  return slugs;
 };
 
 /**

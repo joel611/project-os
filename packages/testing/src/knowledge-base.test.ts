@@ -38,6 +38,13 @@ describe("parseLinks / isLowRisk", () => {
     ).toEqual(["b-page", "a"]);
   });
 
+  it("scans a body of repeated [[ in linear time", () => {
+    const started = performance.now();
+    expect(parseLinks("[[".repeat(200_000) + "\\")).toEqual([]);
+    expect(parseLinks("[[".repeat(200_000) + "ok]]")).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("is low risk only when no edit touches an existing page", () => {
     expect(isLowRisk([edit("a"), edit("b")], new Set(["c"]))).toBe(true);
     expect(isLowRisk([edit("a"), edit("b")], new Set(["b"]))).toBe(false);
