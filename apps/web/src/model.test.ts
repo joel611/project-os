@@ -2,6 +2,11 @@ import { TICKET_STATUSES, type Ticket } from "@project-os/contracts";
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  CHANGE_STATUS,
+  diffLines,
+  toSlug,
+  wikiLinksToMarkdown,
+  wikiLinkTarget,
   normalizeAlias,
   checkSource,
   formatBytes,
@@ -465,5 +470,41 @@ describe("run helpers", () => {
         "1.0",
       ]);
     });
+  });
+});
+
+describe("knowledge base helpers", () => {
+  it("turns [[slug]] into links the page view opens, and reads them back", () => {
+    expect(wikiLinksToMarkdown("See [[billing-rules]] and [[Bad Slug]].")).toBe(
+      "See [billing-rules](#kb/billing-rules) and [[Bad Slug]].",
+    );
+    expect(wikiLinkTarget("#kb/billing-rules")).toBe("billing-rules");
+    expect(wikiLinkTarget("https://example.com")).toBeNull();
+    expect(wikiLinkTarget(undefined)).toBeNull();
+  });
+
+  it("makes slugs from page names", () => {
+    expect(toSlug("  Export Pipeline!  ")).toBe("export-pipeline");
+    expect(toSlug("***")).toBe("");
+  });
+
+  it("diffs lines, with a new page as all additions", () => {
+    expect(diffLines("a\nb\nc", "a\nB\nc\nd")).toEqual([
+      { kind: "same", text: "a" },
+      { kind: "del", text: "b" },
+      { kind: "add", text: "B" },
+      { kind: "same", text: "c" },
+      { kind: "add", text: "d" },
+    ]);
+    expect(diffLines(null, "x")).toEqual([{ kind: "add", text: "x" }]);
+    expect(diffLines("x\ny", "x")).toEqual([
+      { kind: "same", text: "x" },
+      { kind: "del", text: "y" },
+    ]);
+  });
+
+  it("labels every change status", () => {
+    expect(CHANGE_STATUS.proposed.label).toBe("Proposed");
+    expect(Object.keys(CHANGE_STATUS)).toHaveLength(5);
   });
 });

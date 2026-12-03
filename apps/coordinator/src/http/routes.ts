@@ -71,6 +71,7 @@ import {
   type AuditLogRepository,
   type IntentClassifier,
   type KeyValueStore,
+  type KnowledgeBaseRepository,
   type MemoryRepository,
   type PromptAnswerConfig,
   type ProjectRepository,
@@ -110,6 +111,13 @@ import {
   listWorkers,
   UpdateProjectBody,
   RenameProjectBody,
+  SaveKbPageBody,
+  decideKnowledgeChange,
+  getKnowledgePage,
+  listKnowledgeChanges,
+  listKnowledgeLog,
+  listKnowledgePages,
+  saveKnowledgePage,
   renameProject,
   updateProject,
   UpdateStatusBody,
@@ -148,6 +156,8 @@ const auditQuery = (
   };
 };
 
+const KB_CHANGE_STATUSES = ["applied", "proposed", "accepted", "rejected", "reverted"] as const;
+
 export type HttpEnv =
   | AgentRuntime
   | AssetStore
@@ -160,6 +170,7 @@ export type HttpEnv =
   | IdGenerator
   | IntentClassifier
   | KeyValueStore
+  | KnowledgeBaseRepository
   | MemoryRepository
   | AuditLogRepository
   | ProjectRepository
@@ -527,6 +538,62 @@ export const httpRoutes = ({
     })
     .get("/projects/:id/memory", ({ params, set }) =>
       reply(set, toResult(listProjectMemory(params.id))),
+    )
+    .get("/projects/:id/knowledge/pages", ({ params, set }) =>
+      reply(set, toResult(listKnowledgePages(params.id))),
+    )
+    .get("/projects/:id/knowledge/pages/:slug", ({ params, set }) =>
+      reply(set, toResult(getKnowledgePage(params.id, params.slug))),
+    )
+    .put("/projects/:id/knowledge/pages/:slug", async ({ params, body, request, set }) => {
+      const actor = await adminActor(request);
+      return reply(
+        set,
+        toResult(
+          decode(SaveKbPageBody, body).pipe(
+            Effect.flatMap((page) => saveKnowledgePage(params.id, params.slug, page, actor.id)),
+          ),
+        ),
+      );
+    })
+    .get("/projects/:id/knowledge/changes", ({ params, query, set }) => {
+      const status = typeof query.status === "string" ? query.status : undefined;
+      if (status !== undefined && !KB_CHANGE_STATUSES.includes(status as never)) {
+        set.status = 400;
+        return { error: "status must be one of " + KB_CHANGE_STATUSES.join(", ") };
+      }
+      return reply(
+        set,
+        toResult(
+          listKnowledgeChanges(params.id, {
+            ...(status && { status: status as (typeof KB_CHANGE_STATUSES)[number] }),
+          }),
+        ),
+      );
+    })
+    .post("/projects/:id/knowledge/changes/:changeId/accept", async ({ params, request, set }) => {
+      const actor = await adminActor(request);
+      return reply(
+        set,
+        toResult(decideKnowledgeChange(params.id, params.changeId, "accept", actor.id)),
+      );
+    })
+    .post("/projects/:id/knowledge/changes/:changeId/reject", async ({ params, request, set }) => {
+      const actor = await adminActor(request);
+      return reply(
+        set,
+        toResult(decideKnowledgeChange(params.id, params.changeId, "reject", actor.id)),
+      );
+    })
+    .post("/projects/:id/knowledge/changes/:changeId/revert", async ({ params, request, set }) => {
+      const actor = await adminActor(request);
+      return reply(
+        set,
+        toResult(decideKnowledgeChange(params.id, params.changeId, "revert", actor.id)),
+      );
+    })
+    .get("/projects/:id/knowledge/log", ({ params, set }) =>
+      reply(set, toResult(listKnowledgeLog(params.id, 200))),
     )
     .get("/audit", ({ query, set }) => {
       const read = auditQuery(query);

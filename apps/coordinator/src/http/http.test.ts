@@ -5,6 +5,7 @@ import {
   AgentRuntime,
   AgentRuntimeError,
   ClassifierError,
+  proposeKbEdits,
   IntentClassifier,
   TicketRepository,
   WorkerRepository,
@@ -820,5 +821,127 @@ describe("GET /workers/:id", () => {
     expect(bad).toMatchObject({ status: 400 });
     const missing = await call(app, "GET", "/workers/nope/audit");
     expect(missing).toMatchObject({ status: 404, body: { error: "WorkerNotFound" } });
+  });
+});
+
+describe("knowledge base routes", () => {
+  const seeded = () => {
+    const { layer } = makeTestLayer();
+    const runtime = ManagedRuntime.make(layer);
+    disposers.push(() => runtime.dispose());
+    const app = httpRoutes({ run: (effect) => runtime.runPromise(effect), access: OPERATOR });
+    return { app, runtime };
+  };
+  const page = { title: "Export", summary: "How export works", body: "A job. See [[glossary]]." };
+
+  it("saves a page as the signed-in admin, reads it back with backlinks, and lists pages", async () => {
+    const { app } = seeded();
+    const { project } = await linkedProject(app);
+    const base = `/projects/${project.id}/knowledge`;
+    const saved = await call(app, "PUT", `${base}/pages/export`, { ...page, expectedVersion: 0 });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({
+      page: { slug: "export", version: 1, updatedBy: "u-op" },
+      backlinks: [],
+    });
+    await call(app, "PUT", `${base}/pages/glossary`, { title: "Glossary", summary: "", body: "x" });
+    const read = await call(app, "GET", `${base}/pages/glossary`);
+    expect(read.body).toMatchObject({ page: { slug: "glossary" }, backlinks: ["export"] });
+    const list = await call(app, "GET", `${base}/pages`);
+    expect(list.body.map((p: any) => p.slug)).toEqual(["export", "glossary"]);
+    const stale = await call(app, "PUT", `${base}/pages/export`, { ...page, expectedVersion: 0 });
+    expect(stale).toMatchObject({ status: 409, body: { error: "KbConflict" } });
+    const invalid = await call(app, "PUT", `${base}/pages/export`, {
+      title: "",
+      summary: "",
+      body: "",
+    });
+    expect(invalid.status).toBe(400);
+    expect((await call(app, "GET", `${base}/pages/nope`)).status).toBe(404);
+  });
+
+  it("lists, accepts, rejects and reverts change batches, and logs them", async () => {
+    const { app, runtime } = seeded();
+    const { project } = await linkedProject(app);
+    const base = `/projects/${project.id}/knowledge`;
+    await call(app, "PUT", `${base}/pages/export`, { ...page });
+    const propose = (body: string) =>
+      runtime.runPromise(
+        proposeKbEdits({
+          projectId: project.id,
+          reason: `Rewrite ${body}`,
+          edits: [{ slug: "export", title: "Export", summary: "s", body }],
+        }),
+      );
+    const first = await propose("one");
+    const second = await propose("two");
+
+    const proposed = await call(app, "GET", `${base}/changes?status=proposed`);
+    expect(proposed.body.map((c: any) => c.change.id)).toEqual([second.change.id, first.change.id]);
+    expect(proposed.body[0].revisions[0]).toMatchObject({ slug: "export", bodyAfter: "two" });
+    expect((await call(app, "GET", `${base}/changes?status=nope`)).status).toBe(400);
+    expect((await call(app, "GET", `${base}/changes`)).body).toHaveLength(3);
+
+    const rejected = await call(app, "POST", `${base}/changes/${second.change.id}/reject`);
+    expect(rejected.body.change).toMatchObject({ status: "rejected", decidedBy: "u-op" });
+    const accepted = await call(app, "POST", `${base}/changes/${first.change.id}/accept`);
+    expect(accepted.body.change.status).toBe("accepted");
+    expect((await call(app, "GET", `${base}/pages/export`)).body.page.body).toBe("one");
+    const again = await call(app, "POST", `${base}/changes/${first.change.id}/accept`);
+    expect(again).toMatchObject({ status: 409, body: { error: "KbChangeNotPending" } });
+    const reverted = await call(app, "POST", `${base}/changes/${first.change.id}/revert`);
+    expect(reverted.body.change.status).toBe("reverted");
+    expect((await call(app, "GET", `${base}/pages/export`)).body.page.body).toBe(page.body);
+
+    const log = await call(app, "GET", `${base}/log`);
+    expect(log.body.map((e: any) => e.kind)).toEqual([
+      "revert",
+      "accept",
+      "reject",
+      "ingest",
+      "ingest",
+      "edit",
+    ]);
+  });
+
+  it("404s for an unknown project, an unknown change, and a change of another project", async () => {
+    const { app, runtime } = seeded();
+    const { project } = await linkedProject(app);
+    const other = await call(app, "POST", "/projects", { orgId: "o1", name: "Other" });
+    const proposed = await runtime.runPromise(
+      proposeKbEdits({
+        projectId: other.body.id,
+        reason: "r",
+        edits: [{ slug: "a", title: "A", summary: "", body: "x" }],
+      }),
+    );
+    for (const [method, path] of [
+      ["GET", "/projects/nope/knowledge/pages"],
+      ["GET", "/projects/nope/knowledge/pages/a"],
+      ["PUT", "/projects/nope/knowledge/pages/a"],
+      ["GET", "/projects/nope/knowledge/changes"],
+      ["POST", "/projects/nope/knowledge/changes/c1/accept"],
+      ["GET", "/projects/nope/knowledge/log"],
+    ] as const) {
+      const res = await call(
+        app,
+        method,
+        path,
+        method === "PUT" ? { title: "t", summary: "", body: "" } : undefined,
+      );
+      expect(res).toMatchObject({ status: 404, body: { error: "ProjectNotFound" } });
+    }
+    const missing = await call(
+      app,
+      "POST",
+      `/projects/${project.id}/knowledge/changes/nope/accept`,
+    );
+    expect(missing).toMatchObject({ status: 404, body: { error: "KbChangeNotFound" } });
+    const foreign = await call(
+      app,
+      "POST",
+      `/projects/${project.id}/knowledge/changes/${proposed.change.id}/revert`,
+    );
+    expect(foreign).toMatchObject({ status: 404, body: { error: "KbChangeNotFound" } });
   });
 });

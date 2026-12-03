@@ -134,6 +134,13 @@ describe("makeApi", () => {
       api.worker("w/1"),
       api.workerAudit("w/1"),
       api.workerAudit("w/1", { kind: "ticket" }),
+      api.knowledgePages("a/b"),
+      api.knowledgePage("a/b", "x y"),
+      api.saveKnowledgePage("a/b", "x y", { title: "T", summary: "", body: "" }),
+      api.knowledgeChanges("a/b"),
+      api.knowledgeChanges("a/b", "proposed"),
+      api.decideKnowledgeChange("a/b", "c/1", "accept"),
+      api.knowledgeLog("a/b"),
     ];
     await Promise.allSettled(all);
     expect(calls).toEqual([
@@ -156,6 +163,13 @@ describe("makeApi", () => {
       "/api/workers/w%2F1",
       "/api/workers/w%2F1/audit",
       "/api/workers/w%2F1/audit?kind=ticket",
+      "/api/projects/a%2Fb/knowledge/pages",
+      "/api/projects/a%2Fb/knowledge/pages/x%20y",
+      "/api/projects/a%2Fb/knowledge/pages/x%20y",
+      "/api/projects/a%2Fb/knowledge/changes",
+      "/api/projects/a%2Fb/knowledge/changes?status=proposed",
+      "/api/projects/a%2Fb/knowledge/changes/c%2F1/accept",
+      "/api/projects/a%2Fb/knowledge/log",
     ]);
   });
 
@@ -418,6 +432,11 @@ describe("describeError", () => {
       new ApiError(502, "SkillFetchFailed"),
       "Couldn't read that from GitHub (not found, too large, or rate limited).",
     ],
+    [
+      new ApiError(409, "KbConflict"),
+      "A page changed since you opened it. Reload to see the newer version.",
+    ],
+    [new ApiError(409, "KbChangeNotPending"), "That change was already decided."],
     [new ApiError(400, "SchemaError"), "The Coordinator rejected that input."],
     [new ApiError(502, "AgentRuntimeError"), "Coordinator returned 502 (AgentRuntimeError)."],
   ])("%s → %s", (error, message) => {

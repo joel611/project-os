@@ -51,6 +51,17 @@ describe("dashboard roles", () => {
     for (const path of ["/projects", "/members", "/audit", "/workers", "/shared-accounts"]) {
       expect((await call(ada, path)).status, path).toBe(403);
     }
+    // The Knowledge base is admin-only, reads and writes alike.
+    for (const [method, path] of [
+      ["GET", "/projects/p1/knowledge/pages"],
+      ["GET", "/projects/p1/knowledge/changes"],
+      ["PUT", "/projects/p1/knowledge/pages/glossary"],
+      ["POST", "/projects/p1/knowledge/changes/c1/accept"],
+    ] as const) {
+      const init =
+        method === "GET" ? undefined : { method, json: { title: "t", summary: "", body: "" } };
+      expect((await call(ada, path, init)).status, `${method} ${path}`).toBe(403);
+    }
 
     // The admin finds her on the Members page and promotes her.
     const members = (await call(admin, "/members")).body as Array<{
@@ -66,6 +77,7 @@ describe("dashboard roles", () => {
     ).toEqual({ role: "admin" });
     expect((await call(ada, "/projects")).status).toBe(200);
     expect((await call(ada, "/me")).body.role).toBe("admin");
+    expect((await call(ada, "/me")).body.permissions.knowledge).toEqual(["read", "update"]);
 
     // A member can't change roles; an unknown role is refused; unknown users 404.
     expect(

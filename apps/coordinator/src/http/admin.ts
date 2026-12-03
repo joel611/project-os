@@ -1,11 +1,21 @@
-import { ProjectSourceType, TicketStatus } from "@project-os/contracts";
+import { KbSaveInput, ProjectSourceType, TicketStatus } from "@project-os/contracts";
 import {
+  acceptKbChange,
   addSource,
   updateProject as updateProjectUseCase,
   renameProject as renameProjectUseCase,
   type AuditActor,
   Clock,
   createProject as createProjectUseCase,
+  kbListChanges,
+  kbListLog,
+  kbListPages,
+  kbReadPage,
+  rejectKbChange,
+  revertKbChange,
+  saveKbPage,
+  KbChangeNotFound,
+  KnowledgeBaseRepository,
   ProjectRepository,
   ProjectSourceRepository,
   readMemory,
@@ -83,6 +93,8 @@ export const UpdateSkillsBody = Schema.Struct({
 
 export const AssignBody = Schema.Struct({ workerId: Schema.NonEmptyString });
 
+export const SaveKbPageBody = KbSaveInput;
+
 export const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unknown) =>
   Schema.decodeUnknownEffect(schema)(body);
 
@@ -147,4 +159,70 @@ export const listProjectTickets = (projectId: string) =>
   Effect.gen(function* () {
     yield* (yield* ProjectRepository).get(projectId);
     return yield* (yield* TicketRepository).listByProject(projectId);
+  });
+
+// Knowledge Base. Every route checks the project first so an unknown one is a 404.
+
+export const listKnowledgePages = (projectId: string) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    return yield* kbListPages({ projectId });
+  });
+
+export const getKnowledgePage = (projectId: string, slug: string) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    return yield* kbReadPage({ projectId, slug });
+  });
+
+export const saveKnowledgePage = (
+  projectId: string,
+  slug: string,
+  body: typeof SaveKbPageBody.Type,
+  actorId: string,
+) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    yield* saveKbPage({ projectId, actor: actorId, slug, ...body });
+    return yield* kbReadPage({ projectId, slug });
+  });
+
+export const listKnowledgeChanges = (
+  projectId: string,
+  options: {
+    readonly status?: "proposed" | "applied" | "accepted" | "rejected" | "reverted";
+    readonly limit?: number;
+  },
+) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    return yield* kbListChanges({ projectId, ...options });
+  });
+
+/** Runs a decision on a change, only when the change belongs to the project in the URL. */
+export const decideKnowledgeChange = (
+  projectId: string,
+  changeId: string,
+  decision: "accept" | "reject" | "revert",
+  actorId: string,
+) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    const kb = yield* KnowledgeBaseRepository;
+    const change = yield* kb.getChange(changeId);
+    if (change === null || change.projectId !== projectId) {
+      return yield* new KbChangeNotFound({ changeId });
+    }
+    const run = { accept: acceptKbChange, reject: rejectKbChange, revert: revertKbChange }[
+      decision
+    ];
+    yield* run({ changeId, decidedBy: actorId });
+    const decided = yield* kbListChanges({ projectId });
+    return decided.find((c) => c.change.id === changeId)!;
+  });
+
+export const listKnowledgeLog = (projectId: string, limit: number) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectRepository).get(projectId);
+    return yield* kbListLog({ projectId, limit });
   });

@@ -111,4 +111,43 @@ describe("knowledge base over MCP", () => {
     await call(box.mcp, "ticket_update_status", { ticketId, status: "completed" });
     expect(await call(box.mcp, "kb_index", { projectId })).toEqual(refused);
   });
+
+  it("lets an admin review a worker's rewrite in the dashboard API: edit, accept, revert", async () => {
+    const projectId = await stack.linkChannel("chan-1");
+    const box = await stack.registerSharedWorker("box");
+    const ticketId = await ticketFor(
+      { channelId: "chan-1", userId: "u-ada", content: "please add dark mode" },
+      projectId,
+      box.workerId,
+    );
+    await call(box.mcp, "ticket_claim", { ticketId, workerId: box.workerId });
+    const base = `/projects/${projectId}/knowledge`;
+
+    // The admin writes a page in the editor; the worker's rewrite of it waits as proposed.
+    await stack.json("PUT", `${base}/pages/export`, { ...page, expectedVersion: 0 });
+    await call(box.mcp, "kb_propose", {
+      projectId,
+      ticketId,
+      reason: "Rewrite",
+      edits: [{ ...page, body: "Changed." }],
+    });
+    const [proposed] = await stack.json("GET", `${base}/changes?status=proposed`);
+    expect(proposed.revisions[0]).toMatchObject({ bodyBefore: "A job.", bodyAfter: "Changed." });
+
+    await stack.json("POST", `${base}/changes/${proposed.change.id}/accept`);
+    expect((await call(box.mcp, "kb_read", { projectId, slug: "export" })).page.body).toBe(
+      "Changed.",
+    );
+    // The worker's page is the admin's page plus a change: reverting restores the admin's text.
+    await stack.json("POST", `${base}/changes/${proposed.change.id}/revert`);
+    expect((await call(box.mcp, "kb_read", { projectId, slug: "export" })).page.body).toBe(
+      "A job.",
+    );
+    expect((await stack.json("GET", `${base}/log`)).map((e: any) => e.kind)).toEqual([
+      "revert",
+      "accept",
+      "ingest",
+      "edit",
+    ]);
+  });
 });

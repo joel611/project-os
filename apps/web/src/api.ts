@@ -5,6 +5,12 @@ import {
   type AuditKind,
   type CreateSharedAccount,
   EmailLabels,
+  KbChangeWithRevisions,
+  KbLogEntry,
+  KbPage,
+  KbReadOutput,
+  type KbChangeStatus,
+  type KbSaveInput,
   MemberList,
   MemoryEntry,
   MyEmail,
@@ -133,6 +139,9 @@ export const describeError = (error: Error): string => {
     return "Use owner/repo, or a skills.sh or github.com link to a repo.";
   if (error.code === "SkillFetchFailed")
     return "Couldn't read that from GitHub (not found, too large, or rate limited).";
+  if (error.code === "KbConflict")
+    return "A page changed since you opened it. Reload to see the newer version.";
+  if (error.code === "KbChangeNotPending") return "That change was already decided.";
   if (error.status === 400) return "The Coordinator rejected that input.";
   return `Coordinator returned ${error.status} (${error.code}).`;
 };
@@ -162,7 +171,7 @@ export const makeApi = (
   const send = async <S extends Schema.Decoder<unknown>>(
     path: string,
     schema: S,
-    init?: { readonly method: "POST" | "PATCH" | "DELETE"; readonly json?: unknown },
+    init?: { readonly method: "POST" | "PATCH" | "PUT" | "DELETE"; readonly json?: unknown },
   ) => {
     const token = auth.token();
     const res = await fetchFn(`${base}${path}`, {
@@ -225,6 +234,32 @@ export const makeApi = (
     tickets: (projectId: string) => get(`/projects/${id(projectId)}/tickets`, Schema.Array(Ticket)),
     memory: (projectId: string) =>
       get(`/projects/${id(projectId)}/memory`, Schema.Array(MemoryEntry)),
+    knowledgePages: (projectId: string) =>
+      get(`/projects/${id(projectId)}/knowledge/pages`, Schema.Array(KbPage)),
+    knowledgePage: (projectId: string, slug: string) =>
+      get(`/projects/${id(projectId)}/knowledge/pages/${id(slug)}`, KbReadOutput),
+    saveKnowledgePage: (projectId: string, slug: string, input: KbSaveInput) =>
+      send(`/projects/${id(projectId)}/knowledge/pages/${id(slug)}`, KbReadOutput, {
+        method: "PUT",
+        json: input,
+      }),
+    knowledgeChanges: (projectId: string, status?: KbChangeStatus) =>
+      get(
+        `/projects/${id(projectId)}/knowledge/changes${status ? `?status=${id(status)}` : ""}`,
+        Schema.Array(KbChangeWithRevisions),
+      ),
+    decideKnowledgeChange: (
+      projectId: string,
+      changeId: string,
+      decision: "accept" | "reject" | "revert",
+    ) =>
+      send(
+        `/projects/${id(projectId)}/knowledge/changes/${id(changeId)}/${decision}`,
+        KbChangeWithRevisions,
+        { method: "POST" },
+      ),
+    knowledgeLog: (projectId: string) =>
+      get(`/projects/${id(projectId)}/knowledge/log`, Schema.Array(KbLogEntry)),
     audit: (query: AuditFilter = {}) => get(`/audit${auditSearch(query)}`, AuditPage),
     projectAudit: (projectId: string, query: Omit<AuditFilter, "projectId"> = {}) =>
       get(`/projects/${id(projectId)}/audit${auditSearch(query)}`, AuditPage),
