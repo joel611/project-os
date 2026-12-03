@@ -16,7 +16,9 @@ type Step = {
   ramp?: boolean;
   ms?: number;
   done?: boolean;
-  tone?: "msg" | "ticket" | "reply" | "read" | "data";
+  tone?: "msg" | "ticket" | "reply" | "read" | "data" | "draft";
+  draft?: boolean;
+  home?: boolean;
 };
 type Scenario = {
   title: string;
@@ -118,16 +120,46 @@ const story = (
     done: true,
     tone: "ticket",
   },
-  {
-    caption: "Only the Coordinator speaks outside: the answer goes back to the same channel.",
-    stage: "Reply posted",
-    hops: [{ id: channel, rev: true, label: "answer" }],
-    nodes: ["coord", channel],
-    chips: [],
-    waiting: 0,
-    pill: "idle",
-    tone: "reply",
-  },
+  ...(channel === "discord"
+    ? [
+        {
+          caption: "Only the Coordinator speaks outside: the answer goes back to the same channel.",
+          stage: "Reply posted",
+          hops: [{ id: "discord", rev: true, label: "answer" }],
+          nodes: ["coord", "discord"],
+          chips: [],
+          waiting: 0,
+          pill: "idle",
+          tone: "reply",
+        } satisfies Step,
+      ]
+    : [
+        {
+          caption:
+            "The result goes to the project's Discord home channel, not back to the sender. Only the Coordinator speaks outside.",
+          stage: "Posted to Discord",
+          hops: [{ id: "discord", rev: true, label: "result" }],
+          nodes: ["coord", "discord"],
+          chips: [],
+          waiting: 0,
+          pill: "idle",
+          tone: "reply",
+          home: true,
+        } satisfies Step,
+        {
+          caption:
+            "If a reply is useful, the worker saves a draft in the mailbox. Nothing is sent: sending to a client needs a human decision.",
+          stage: "Draft saved, not sent",
+          hops: [{ id: "email", rev: true, label: "draft" }],
+          nodes: ["coord", "email"],
+          chips: [],
+          waiting: 0,
+          pill: "idle",
+          tone: "draft",
+          draft: true,
+          home: true,
+        } satisfies Step,
+      ]),
 ];
 
 const scenarios: Scenario[] = [
@@ -140,7 +172,7 @@ const scenarios: Scenario[] = [
     steps: story("discord", "cloud", "T-142", ["drive"]),
   },
   {
-    title: "An email, answered by a local worker",
+    title: "An email, resolved by a local worker, result in Discord",
     channel: "email",
     worker: "local",
     ticket: "T-143",
@@ -163,6 +195,8 @@ const current = computed(() => flat[index.value]!);
 const scenario = computed(() => scenarios[current.value.si]!);
 const isActive = (node: string) => current.value.step.nodes.includes(node);
 const chipOn = (chip: string) => current.value.step.chips.includes(chip);
+const discordSub = computed(() => (current.value.step.home ? "#project-home" : "channels"));
+const emailSub = computed(() => (current.value.step.draft ? "draft reply · not sent" : "inbox"));
 const hotEdges = computed(() => new Set(current.value.step.hops.map((h) => h.id)));
 
 type WorkerState = { pill: string; progress: number };
@@ -258,7 +292,9 @@ const chips = [
           A looping story. A question arrives from Discord or email. The Coordinator classifies it,
           opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the ticket
           and does the job, reading Google Drive, GitHub or ClickUp read-only through the
-          Coordinator, then reports back. The Coordinator sends the answer to the same channel.
+          Coordinator, then reports back. The Coordinator sends the answer to the same Discord
+          channel, or for email, the result to the project's Discord home channel, with at most a
+          draft reply saved in the mailbox and never sent.
         </desc>
         <defs>
           <pattern id="sm-dots" width="22" height="22" patternUnits="userSpaceOnUse">
@@ -301,7 +337,7 @@ const chips = [
               <path :d="ICON.discord" />
             </g>
             <text x="64" y="77" class="sm-title">Discord</text>
-            <text x="64" y="93" class="sm-sub">channels</text>
+            <text x="64" y="93" class="sm-sub">{{ discordSub }}</text>
           </g>
           <g class="sm-card" :class="{ on: isActive('email') }">
             <rect x="8" y="168" width="150" height="64" rx="10" />
@@ -310,7 +346,7 @@ const chips = [
               <path :d="ICON.email" />
             </g>
             <text x="64" y="197" class="sm-title">Email</text>
-            <text x="64" y="213" class="sm-sub">inbox</text>
+            <text x="64" y="213" class="sm-sub">{{ emailSub }}</text>
           </g>
 
           <!-- Coordinator -->
@@ -636,6 +672,9 @@ text {
 }
 .sm-packet.tone-reply rect {
   fill: #2e9b5f;
+}
+.sm-packet.tone-draft rect {
+  fill: #b9661a;
 }
 .sm-packet.tone-data rect {
   fill: #2e9b5f;
