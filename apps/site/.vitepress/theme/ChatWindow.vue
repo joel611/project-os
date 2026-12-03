@@ -403,6 +403,30 @@ p {
   font-weight: 600;
   color: var(--who);
 }
+/* ProjectOS stands out from the people: its name is a slowly moving rainbow. */
+.role-os .meta strong,
+.to.role-os {
+  background: linear-gradient(
+    90deg,
+    hsl(350 85% 56%),
+    hsl(30 90% 50%),
+    hsl(135 65% 42%),
+    hsl(195 85% 46%),
+    hsl(265 80% 62%),
+    hsl(350 85% 56%)
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: rainbow 4s linear infinite;
+}
+@keyframes rainbow {
+  to {
+    background-position: -200% 0;
+  }
+}
 .wide .body {
   flex: 1;
 }
@@ -545,6 +569,10 @@ p {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .role-os .meta strong,
+  .to.role-os {
+    animation: none;
+  }
   .skip.live > svg,
   .skip.live .months i {
     animation: none;
