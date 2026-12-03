@@ -15,6 +15,10 @@ _Avoid_: bot, integration (alone).
 
 **Project Memory**: the durable knowledge of a Project, stored as MemoryEntries. Readable by the Coordinator, Workers (via MCP), and the Web UI.
 
+**Knowledge Base**: a Project's interlinked markdown pages, kept beside Project Memory. Memory entries stay the raw record (with their source quotes); the Knowledge Base is what the Project knows, written up as pages that link to each other with `[[slug]]`. Two pages are reserved: `glossary` (the Project's own terms, with ones to avoid) and `decisions` (hard to reverse, surprising, a real trade-off). The index is generated from the pages, never stored. Workers read it with `kb_index` and `kb_read`.
+
+**Change batch**: every page one ingest, lint fix or admin save touched, reviewed and undone together. A batch that only adds pages applies at once; one that rewrites a page waits for an admin to accept it. Each keeps the text before and after per page, so it can be reverted unless a page was edited again since.
+
 **Channel Digest**: the Coordinator's scheduled pass (the same per-minute Cron tick as the health sweep) that reads what people said in a Project's Discord channel and its Ticket threads, @mention or not, and saves the decisions and lasting facts in it to Project Memory without anyone asking. The messages wait as ChannelMessages until their conversation goes quiet, and are deleted once digested. Each entry keeps the messages it came from (who, when, a quote, a link), so "why do we…?" has an answer. On per Project by default and silent; both are Project settings in the dashboard.
 _Avoid_: summary, transcript (nothing keeps the conversation itself).
 

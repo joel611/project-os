@@ -108,9 +108,13 @@ const call = async (name: string, args: Record<string, unknown>) => {
 };
 
 describe("coordinator MCP server", () => {
-  it("lists the fourteen worker tools with JSON input schemas and no channel tools", async () => {
+  it("lists the eighteen worker tools with JSON input schemas and no channel tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).toSorted()).toEqual([
+      "kb_index",
+      "kb_propose",
+      "kb_read",
+      "kb_search",
       "project_memory_read",
       "project_memory_write",
       "project_sources_list",
@@ -200,6 +204,39 @@ describe("coordinator MCP server", () => {
 
     const beat = await call("worker_heartbeat", { workerId: "w1", workerType: "local" });
     expect(typeof beat.structuredContent.lastSeenAt).toBe("string");
+  });
+
+  it("proposes, reads, lists and searches Knowledge Base pages", async () => {
+    const page = {
+      slug: "export",
+      title: "Export",
+      summary: "How export works",
+      body: "Runs as a job.",
+    };
+    const proposed = await call("kb_propose", {
+      projectId: "p1",
+      ticketId: "t1",
+      reason: "Export decision",
+      edits: [page],
+    });
+    expect(proposed.structuredContent).toMatchObject({
+      applied: true,
+      change: { status: "applied", sourceRef: "t1" },
+    });
+    const index = await call("kb_index", { projectId: "p1" });
+    expect(index.structuredContent.pages.map((p: any) => p.slug)).toEqual(["export"]);
+    const read = await call("kb_read", { projectId: "p1", slug: "export" });
+    expect(read.structuredContent.page.body).toBe("Runs as a job.");
+    const found = await call("kb_search", { projectId: "p1", query: "JOB" });
+    expect(found.structuredContent.pages).toHaveLength(1);
+    const rewrite = await call("kb_propose", {
+      projectId: "p1",
+      reason: "Rewrite",
+      edits: [{ ...page, body: "New." }],
+    });
+    expect(rewrite.structuredContent).toMatchObject({ applied: false });
+    const missing = await call("kb_read", { projectId: "p1", slug: "nope" });
+    expect(JSON.parse(missing.content[0]!.text)._tag).toBe("KbPageNotFound");
   });
 
   it("returns typed failures as isError results", async () => {
