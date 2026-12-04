@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import BrandName from "./BrandName.vue";
 import { ICON, type IconName } from "./chatIcons";
 import DigestCard from "./DigestCard.vue";
 import EmailCard from "./EmailCard.vue";
@@ -195,7 +196,17 @@ const avatar = (name: string): IconName =>
           </span>
           <div class="body">
             <p v-if="m.to" class="meta">
-              <strong>{{ m.from }}</strong> to <span :class="['to', role(m.to)]">{{ m.to }}</span>
+              <strong
+                ><BrandName v-if="m.from === 'ProjectOS'" /><template v-else>{{
+                  m.from
+                }}</template></strong
+              >
+              to
+              <span :class="['to', role(m.to)]"
+                ><BrandName v-if="m.to === 'ProjectOS'" /><template v-else>{{
+                  m.to
+                }}</template></span
+              >
               <span class="via">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON[m.icon]" /></svg>
                 {{ m.via }}

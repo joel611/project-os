@@ -147,3 +147,23 @@
   --role-head: oklch(77% 0.12 5);
   --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px var(--color-shadow);
 }
+:root {
+  --rainbow-1: oklch(54% 0.16 20);
+  --rainbow-2: oklch(54% 0.16 50);
+  --rainbow-3: oklch(54% 0.16 85);
+  --rainbow-4: oklch(54% 0.16 145);
+  --rainbow-5: oklch(54% 0.16 195);
+  --rainbow-6: oklch(54% 0.16 255);
+  --rainbow-7: oklch(54% 0.16 295);
+  --rainbow-8: oklch(54% 0.16 335);
+}
+.dark {
+  --rainbow-1: oklch(78% 0.16 20);
+  --rainbow-2: oklch(78% 0.16 50);
+  --rainbow-3: oklch(78% 0.16 85);
+  --rainbow-4: oklch(78% 0.16 145);
+  --rainbow-5: oklch(78% 0.16 195);
+  --rainbow-6: oklch(78% 0.16 255);
+  --rainbow-7: oklch(78% 0.16 295);
+  --rainbow-8: oklch(78% 0.16 335);
+}
