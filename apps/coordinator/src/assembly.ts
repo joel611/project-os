@@ -8,6 +8,7 @@ import {
   healthSweep,
   type IntentClassifier,
   maintainKnowledge,
+  PublicBaseUrl,
   recordSandboxRun,
   Scheduler,
   type Sidekick,
@@ -147,6 +148,7 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
       }),
       adapters.ai({ adminActions: admin }),
       Auth.connectionsLayer,
+      Layer.succeed(PublicBaseUrl, publicUrl ?? ""),
     ).pipe(
       // Reads mail with each person's own Google link, so it is built on the connections above.
       (base) =>

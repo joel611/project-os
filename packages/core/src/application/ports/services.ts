@@ -40,6 +40,14 @@ export class KeyValueStore extends Context.Service<
   }
 >()("@project-os/core/KeyValueStore") {}
 
+/**
+ * The Coordinator's public URL, for links people open from a channel message. Empty when
+ * nothing is configured: callers then leave the link out.
+ */
+export const PublicBaseUrl = Context.Reference<string>("@project-os/core/PublicBaseUrl", {
+  defaultValue: () => "",
+});
+
 export class ChannelGateway extends Context.Service<
   ChannelGateway,
   {

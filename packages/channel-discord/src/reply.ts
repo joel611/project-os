@@ -11,6 +11,7 @@ import {
 } from "@project-os/contracts";
 import { Elysia } from "elysia";
 import { type ActionRow, promptComponents } from "./prompts.ts";
+import { draftEmbed, draftComponents, type DiscordEmbed } from "./draft.ts";
 
 export interface ReplyTarget {
   channelId: string;
@@ -64,7 +65,7 @@ export type ResolveDiscordAttachments = (input: {
 /** Posts a message with components (a prompt's buttons); resolves to the message's id. */
 export type PostDiscordPrompt = (
   target: ReplyTarget,
-  message: { content: string; components: ActionRow[] },
+  message: { content: string; components: ActionRow[]; embeds?: DiscordEmbed[] },
 ) => Promise<{ messageId: string }>;
 
 const decode = Schema.decodeUnknownOption(ReplyInstruction);
@@ -220,9 +221,22 @@ export const createReplyApp = (
         set.status = 400;
         return { error: "invalid reply instruction" };
       }
-      const { channelId, threadId, content, files, pingUserIds } = parsed.value;
+      const { channelId, threadId, content, files, pingUserIds, draft } = parsed.value;
       try {
         const target = threadId === undefined ? { channelId } : { channelId, threadId };
+        if (draft !== undefined) {
+          // A draft email: an embed, with the "Open in email" link button when there is a page.
+          if (!postPrompt) {
+            set.status = 501;
+            return { error: "this adapter can't post drafts" };
+          }
+          await postPrompt(target, {
+            content,
+            embeds: [draftEmbed(draft)],
+            components: draftComponents(draft),
+          });
+          return { ok: true };
+        }
         if (files === undefined || files.length === 0) {
           await post(target, content, undefined, pingUserIds);
         } else {

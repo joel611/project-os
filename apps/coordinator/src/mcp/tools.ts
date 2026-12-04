@@ -4,6 +4,7 @@ import {
   AssetStore,
   appendEvent,
   askOnTicket,
+  draftReplyOnTicket,
   ChannelGateway,
   claimTicketUseCase,
   Clock,
@@ -214,6 +215,18 @@ export const makeTools = (
       output: C.TicketAskOutput,
       guard: onTicket,
       run: (i) => Effect.map(askOnTicket(i), (prompt) => ({ prompt })),
+    }),
+    define({
+      name: "ticket_draft_reply",
+      description:
+        "Leave a draft email reply to an outside sender for the team to review. The Coordinator posts it in the " +
+        "ticket's thread with a button that opens it in the team member's own mail client, with their signature. " +
+        "Nothing is ever sent: write the body as plain text without a signature, and say in your result that a " +
+        "draft is waiting. Never contact the sender yourself.",
+      input: C.TicketDraftReplyInput,
+      output: C.TicketDraftReplyOutput,
+      guard: onTicket,
+      run: (i) => draftReplyOnTicket(i),
     }),
     define({
       name: "ticket_get_prompt",

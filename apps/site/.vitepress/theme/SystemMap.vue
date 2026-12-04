@@ -148,10 +148,10 @@ const story = (
         } satisfies Step,
         {
           caption:
-            "If a reply is useful, the worker saves a draft in the mailbox. Nothing is sent: sending to a client needs a human decision.",
-          stage: "Draft saved, not sent",
-          hops: [{ id: "email", rev: true, label: "draft" }],
-          nodes: ["coord", "email"],
+            "If a reply is useful, the worker leaves a draft. Discord shows it with an Open in email button: the manager edits it in their own email app, signature included, and sends it. Nothing is sent for them.",
+          stage: "Draft in Discord, not sent",
+          hops: [{ id: "discord", rev: true, label: "draft" }],
+          nodes: ["coord", "discord"],
           chips: [],
           waiting: 0,
           pill: "idle",
@@ -195,8 +195,14 @@ const current = computed(() => flat[index.value]!);
 const scenario = computed(() => scenarios[current.value.si]!);
 const isActive = (node: string) => current.value.step.nodes.includes(node);
 const chipOn = (chip: string) => current.value.step.chips.includes(chip);
-const discordSub = computed(() => (current.value.step.home ? "#project-home" : "channels"));
-const emailSub = computed(() => (current.value.step.draft ? "draft reply · not sent" : "inbox"));
+const discordSub = computed(() =>
+  current.value.step.draft
+    ? "draft reply · Open in email"
+    : current.value.step.home
+      ? "#project-home"
+      : "channels",
+);
+const emailSub = computed(() => "inbox");
 const hotEdges = computed(() => new Set(current.value.step.hops.map((h) => h.id)));
 
 type WorkerState = { pill: string; progress: number };
@@ -294,7 +300,7 @@ const chips = [
           and does the job, reading Google Drive, GitHub or ClickUp read-only through the
           Coordinator, then reports back. The Coordinator sends the answer to the same Discord
           channel, or for email, the result to the project's Discord home channel, with at most a
-          draft reply saved in the mailbox and never sent.
+          draft reply there, which the manager opens in their own email app to edit and send.
         </desc>
         <defs>
           <pattern id="sm-dots" width="22" height="22" patternUnits="userSpaceOnUse">

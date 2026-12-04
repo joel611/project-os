@@ -63,6 +63,8 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "POST /connect/:token": "token",
   "GET /assets/:ticketId/:attachmentId/:filename": "token",
   "PUT /assets/:ticketId/:attachmentId/:filename": "token",
+  // The unguessable id in the link is the credential.
+  "GET /drafts/:id": "token",
   "POST /workers/register": "token",
   "GET /watcher/install.sh": "public",
   "POST /inbound": "service",

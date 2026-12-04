@@ -86,9 +86,13 @@ export const fakePromptClick = (
   id = `fake-click-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 ): PromptAnswer | null => {
   const parts = components.flatMap((row) => row.components);
-  const button = parts.find((c) => c.type === 2 && c.custom_id.endsWith(`:${choice}`));
+  const button = parts.find(
+    (c) => c.type === 2 && c.style !== 5 && c.custom_id.endsWith(`:${choice}`),
+  );
   const select = parts.find((c) => c.type === 3);
-  const customId = button?.custom_id ?? select?.custom_id;
+  const customId =
+    (button && "custom_id" in button ? button.custom_id : undefined) ??
+    (select && "custom_id" in select ? select.custom_id : undefined);
   if (customId === undefined) return null;
   return normalizePromptClick({
     id,
