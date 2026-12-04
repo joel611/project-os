@@ -41,14 +41,14 @@ defineProps<{ from: string; to: string; subject: string; body: string; live: boo
 }
 dl {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-xs) var(--space-sm);
   background: var(--who-soft);
   font-size: 12px;
   line-height: 1.7;
 }
 dl div {
   display: flex;
-  gap: 8px;
+  gap: var(--space-xs);
 }
 dt {
   width: 34px;
@@ -59,24 +59,24 @@ dd {
   color: var(--vp-c-text-1);
 }
 .sender {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--who);
 }
 p {
   margin: 0;
-  padding: 0 12px;
+  padding: 0 var(--space-sm);
   line-height: 1.5;
 }
 .subject {
-  padding-top: 9px;
-  padding-bottom: 8px;
+  padding-top: var(--space-xs);
+  padding-bottom: var(--space-xs);
   border-bottom: 1px solid var(--vp-c-divider);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .content {
-  padding-top: 9px;
-  padding-bottom: 12px;
+  padding-top: var(--space-xs);
+  padding-bottom: var(--space-sm);
   font-size: 14px;
 }
 .wrap {
@@ -89,14 +89,13 @@ p {
   left: 0;
   right: 0;
   display: flex;
-  gap: 10px;
+  gap: var(--space-sm);
   align-items: center;
-  padding: 10px 12px;
-  border: 1px solid var(--vp-c-divider);
+  padding: var(--space-sm) var(--space-sm);
   border-radius: 14px;
   background: color-mix(in srgb, var(--vp-c-bg-elv) 82%, transparent);
   backdrop-filter: blur(14px);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  box-shadow: 0 8px 24px var(--color-shadow);
   transform-origin: top center;
   pointer-events: none;
   animation:
@@ -110,13 +109,13 @@ p {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: linear-gradient(#4aa8ff, #1f6fe5);
+  background: var(--brand-drive);
 }
 .app svg {
   width: 20px;
   height: 20px;
   fill: none;
-  stroke: #fff;
+  stroke: var(--brand-ink);
   stroke-width: 1.7;
   stroke-linejoin: round;
 }
@@ -131,17 +130,15 @@ p {
 .top {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-xs);
   color: var(--vp-c-text-2);
-  text-transform: uppercase;
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
 }
 .top em {
   font-style: normal;
 }
 .who {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--vp-c-text-1);
 }
 .sub {

@@ -19,8 +19,7 @@ const open = computed(() => props.live || reopened.value);
 <template>
   <div class="term" :class="{ live, open }">
     <div class="bar">
-      <span class="lights" aria-hidden="true"><i /><i /><i /></span>
-      <span class="name">{{ agent }}{{ open ? "" : " · session closed" }}</span>
+      <span class="name">{{ agent }}{{ open ? "" : ", session closed" }}</span>
       <button v-if="!live" type="button" :aria-expanded="open" @click="reopened = !reopened">
         {{ open ? "Close" : "Open" }}
       </button>
@@ -43,52 +42,37 @@ const open = computed(() => props.live || reopened.value);
 /* A terminal stays dark in both site themes. */
 .term {
   overflow: hidden;
-  border: 1px solid #343846;
+  border: 1px solid var(--color-graphite-glyph-1);
   border-radius: 8px;
-  background: #12141a;
-  color: #d8dbe6;
+  background: var(--color-graphite);
+  color: var(--color-graphite-ink);
   font-family: var(--vp-font-family-mono);
 }
 .bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-sm);
   min-height: 36px;
-  padding: 4px 6px 4px 12px;
-  background: #1f222c;
+  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+  background: var(--color-graphite-2);
   font-size: 12px;
-}
-.lights {
-  display: flex;
-  gap: 5px;
-}
-.lights i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #e5645a;
-}
-.lights i:nth-child(2) {
-  background: #e0b040;
-}
-.lights i:nth-child(3) {
-  background: #4cb86a;
 }
 .name {
   flex: 1;
   min-width: 0;
 }
 button {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid #4a4f60;
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-graphite-glyph-2);
   border-radius: 6px;
   font-size: 12px;
-  color: #d8dbe6;
+  white-space: nowrap;
+  color: var(--color-graphite-ink);
   cursor: pointer;
 }
 button:focus-visible {
-  outline: 2px solid #8ea2ff;
+  outline: 2px solid var(--color-accent-2);
   outline-offset: 1px;
 }
 .fold {
@@ -109,7 +93,7 @@ button:focus-visible {
   visibility: visible;
 }
 .screen {
-  padding: 10px 12px 12px;
+  padding: var(--space-sm) var(--space-sm) var(--space-sm);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -118,12 +102,12 @@ p {
 }
 .prompt {
   display: flex;
-  gap: 8px;
-  color: #fff;
+  gap: var(--space-xs);
+  color: var(--color-graphite-ink);
 }
 .out {
-  margin-top: 4px;
-  color: #9fd8b0;
+  margin-top: var(--space-2xs);
+  color: var(--color-accent-2);
 }
 /* The prompt is typed, then the agent's reply streams in line by line. */
 .live .typed {

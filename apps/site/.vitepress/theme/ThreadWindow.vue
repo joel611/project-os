@@ -22,29 +22,29 @@ defineProps<{ title: string; lines: string[]; live: boolean }>();
 }
 .title {
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--vp-c-divider);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .viewport {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 82px;
+  height: 136px;
   overflow: hidden;
-  mask-image: linear-gradient(transparent, #000 45%);
+  mask-image: linear-gradient(transparent, var(--color-ink) 45%);
 }
 ul {
   flex: none;
   margin: 0;
-  padding: 4px 12px 8px;
+  padding: var(--space-2xs) var(--space-sm) var(--space-xs);
   list-style: none;
 }
 li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-xs);
   font-size: 12px;
   line-height: 24px;
   white-space: nowrap;
@@ -63,7 +63,7 @@ i {
 }
 @keyframes scroll {
   from {
-    transform: translateY(calc(100% - 82px));
+    transform: translateY(60%);
   }
 }
 @media (prefers-reduced-motion: reduce), print {

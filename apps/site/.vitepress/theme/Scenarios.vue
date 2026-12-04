@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
 import ScenarioCard from "./ScenarioCard.vue";
 import type { ChatItem } from "./ChatWindow.vue";
 
@@ -217,7 +216,7 @@ const scenarios: Scenario[] = [
         text: "Can we move the export button?",
         busy: "Opening the first result…",
         note: {
-          text: "Not the one · 1 thread read",
+          text: "Not the one, 1 thread read",
           tone: "pain",
         },
         view: "thread",
@@ -237,7 +236,7 @@ const scenarios: Scenario[] = [
         text: "Export is slow today",
         busy: "Opening the next result…",
         note: {
-          text: "Not the one · 2 threads read",
+          text: "Not the one, 2 threads read",
           tone: "pain",
         },
         view: "thread",
@@ -500,130 +499,45 @@ const scenarios: Scenario[] = [
     ],
   },
 ];
-
-const TAB_LABEL: Record<string, string> = {
-  estimate: "PM can't see the code",
-  decision: "Nobody remembers why",
-  copy: "Small edits need a developer",
-};
-
-// Only the selected story is mounted, so it plays from the start and nothing runs unseen.
-const active = ref(0);
-const tabs = ref<HTMLButtonElement[]>([]);
-const onKey = async (event: KeyboardEvent) => {
-  const last = scenarios.length - 1;
-  const next = {
-    ArrowRight: active.value === last ? 0 : active.value + 1,
-    ArrowLeft: active.value === 0 ? last : active.value - 1,
-    Home: 0,
-    End: last,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  active.value = next;
-  await nextTick();
-  tabs.value.find((tab) => tab.id === `tab-${scenarios[next]!.id}`)?.focus();
-};
 </script>
 
 <template>
-  <section class="scenarios" aria-label="Three scenarios, old way versus ProjectOS">
-    <h2>Case study</h2>
-    <p class="lead">
-      Three everyday requests, first the way most teams handle them today, then with ProjectOS.
-    </p>
-    <p class="legend">Messages are illustrative.</p>
-    <div class="tabs" role="tablist" aria-label="Scenarios" @keydown="onKey">
-      <button
-        v-for="(s, i) in scenarios"
-        :id="`tab-${s.id}`"
-        :key="s.id"
-        ref="tabs"
-        type="button"
-        role="tab"
-        :aria-selected="i === active"
-        :aria-controls="`panel-${s.id}`"
-        :tabindex="i === active ? 0 : -1"
-        @click="active = i"
-      >
-        {{ TAB_LABEL[s.id] }}
-      </button>
-    </div>
-    <div
-      v-for="(s, i) in scenarios"
-      v-show="i === active"
-      :id="`panel-${s.id}`"
-      :key="s.id"
-      role="tabpanel"
-      :aria-labelledby="`tab-${s.id}`"
-    >
-      <ScenarioCard v-if="i === active" v-bind="s" />
-    </div>
+  <section class="scenarios hm-container" aria-label="Three scenarios, old way versus ProjectOS">
+    <header class="scn-intro">
+      <h2>Case study</h2>
+      <div>
+        <p class="lead">
+          Three everyday requests, first the way most teams handle them today, then with ProjectOS.
+        </p>
+        <p class="legend">Messages are illustrative.</p>
+      </div>
+    </header>
+    <ScenarioCard v-for="s in scenarios" :key="s.id" v-bind="s" />
   </section>
 </template>
 
 <style scoped>
 .scenarios {
-  max-width: 1152px;
-  margin: 0 auto;
-  padding: 24px 24px 32px;
+  padding-block: var(--section-gap-s);
 }
-h2 {
-  margin: 0;
-  border: none;
-  padding: 0;
-  font-size: 28px;
-  letter-spacing: -0.01em;
+.scn-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-md) var(--gap-columns);
+  align-items: end;
+  margin-bottom: var(--space-2xl);
 }
 .lead {
-  margin: 8px 0 20px;
-  color: var(--vp-c-text-2);
-  font-size: 16px;
-  line-height: 1.6;
-}
-@media (max-width: 640px) {
-  .scenarios {
-    padding: 16px 16px 24px;
-  }
-  h2 {
-    font-size: 24px;
-  }
+  color: var(--color-ink-2);
 }
 .legend {
-  margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--vp-c-text-2);
+  margin-top: var(--space-xs);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  margin-bottom: 20px;
-  padding: 4px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg-soft);
-}
-.tabs button {
-  min-height: 44px;
-  padding: 8px 6px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--vp-c-text-2);
-  cursor: pointer;
-}
-.tabs button:hover {
-  color: var(--vp-c-text-1);
-}
-.tabs button[aria-selected="true"] {
-  background: var(--vp-c-brand-1);
-  color: var(--vp-c-bg);
-}
-.tabs button:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
+@media (max-width: 60rem) {
+  .scn-intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

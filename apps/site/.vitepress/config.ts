@@ -20,7 +20,19 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: false,
+  head: [
+    ["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
+    [
+      "link",
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap",
+      },
+    ],
+  ],
   markdown: {
+    // Code runs on graphite in both modes.
+    theme: "github-dark",
     config: (md) => {
       // ```mermaid fences render as diagrams (theme/Mermaid.vue).
       const fence = md.renderer.rules.fence!;

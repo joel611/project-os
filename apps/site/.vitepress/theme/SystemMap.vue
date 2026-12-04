@@ -44,9 +44,27 @@ const SOURCES: Record<
   Source,
   { name: string; sub: string; data: string; x: number; color: string }
 > = {
-  drive: { name: "Google Drive", sub: "read-only", data: "files", x: 135, color: "#1a73e8" },
-  github: { name: "GitHub", sub: "read-only", data: "issues", x: 305, color: "#24292f" },
-  clickup: { name: "ClickUp", sub: "read-only", data: "tasks", x: 475, color: "#7b68ee" },
+  drive: {
+    name: "Google Drive",
+    sub: "read-only",
+    data: "files",
+    x: 135,
+    color: "var(--brand-drive)",
+  },
+  github: {
+    name: "GitHub",
+    sub: "read-only",
+    data: "issues",
+    x: 305,
+    color: "var(--brand-github)",
+  },
+  clickup: {
+    name: "ClickUp",
+    sub: "read-only",
+    data: "tasks",
+    x: 475,
+    color: "var(--brand-clickup)",
+  },
 };
 const sourceIds = Object.keys(SOURCES) as Source[];
 
@@ -72,7 +90,7 @@ const story = (
   {
     caption:
       "The Coordinator classifies it and opens a ticket. It reads Project Memory for context.",
-    stage: `Classified · ${id} open`,
+    stage: `Classified, ${id} open`,
     hops: [],
     nodes: ["coord"],
     chips: ["classify", "tickets", "memory"],
@@ -136,7 +154,7 @@ const story = (
     : [
         {
           caption:
-            "The result goes to the project's Discord home channel, not back to the sender. Only the Coordinator speaks outside.",
+            "The result goes to the project’s Discord home channel, not back to the sender. Only the Coordinator speaks outside.",
           stage: "Posted to Discord",
           hops: [{ id: "discord", rev: true, label: "result" }],
           nodes: ["coord", "discord"],
@@ -293,7 +311,7 @@ const chips = [
           opens a ticket and reads Project Memory. A cloud worker or a local worker pulls the ticket
           and does the job, reading Google Drive, GitHub or ClickUp read-only through the
           Coordinator, then reports back. The Coordinator sends the answer to the same Discord
-          channel, or for email, the result to the project's Discord home channel, with at most a
+          channel, or for email, the result to the project’s Discord home channel, with at most a
           draft reply saved in the mailbox and never sent.
         </desc>
         <defs>
@@ -322,7 +340,7 @@ const chips = [
               width="30"
               height="30"
               rx="8"
-              :fill="SOURCES[id].color"
+              :style="{ fill: SOURCES[id].color }"
             />
             <text :x="SOURCES[id].x + 27" y="-50" class="sm-glyph">{{ SOURCES[id].name[0] }}</text>
             <text :x="SOURCES[id].x + 50" y="-56" class="sm-title">{{ SOURCES[id].name }}</text>
@@ -475,29 +493,23 @@ const chips = [
 
 <style scoped>
 .sysmap {
-  max-width: 1152px;
-  margin: 0 auto;
-  padding: 8px 24px 32px;
+  min-width: 0;
 }
 .sysmap-frame {
   border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--vp-c-bg-soft);
+  box-shadow: var(--shadow-card);
 }
 svg {
   display: block;
   width: 100%;
   height: auto;
-  max-width: 880px;
   margin: 0 auto;
 }
 text {
-  font:
-    13px system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font: 13px var(--font-body);
   fill: var(--vp-c-text-1);
 }
 .sm-bg {
@@ -543,34 +555,26 @@ text {
   font-size: 16px;
 }
 .sm-sub {
-  font:
-    10.5px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
+  font: 10.5px var(--font-display);
   fill: var(--vp-c-text-2);
 }
 .sm-stage {
-  font:
-    12px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
+  font: 12px var(--font-display);
   fill: var(--vp-c-text-1);
 }
 .sm-tile {
   stroke: none;
 }
 .sm-glyph {
-  font-weight: 700;
-  fill: #fff;
+  font-weight: 600;
+  fill: var(--brand-ink);
   text-anchor: middle;
 }
 .sm-tile.discord {
-  fill: #5865d8;
+  fill: var(--brand-discord);
 }
 .sm-tile.email {
-  fill: #b9661a;
+  fill: var(--brand-email);
 }
 .sm-tile.accent {
   fill: var(--vp-c-brand-1);
@@ -586,7 +590,7 @@ text {
   stroke-linejoin: round;
 }
 .sm-icon.white path {
-  stroke: #fff;
+  stroke: var(--brand-ink);
 }
 .sm-chip {
   fill: var(--vp-c-default-soft);
@@ -596,32 +600,24 @@ text {
   fill: var(--vp-c-brand-1);
 }
 .sm-chiptext {
-  font:
-    10.5px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
+  font: 10.5px var(--font-display);
   fill: var(--vp-c-text-2);
   text-anchor: middle;
 }
 .sm-chiptext.on {
-  fill: var(--vp-c-white);
+  fill: var(--color-accent-ink);
 }
 .sm-rule {
   stroke: var(--vp-c-divider);
 }
 .sm-queue rect {
   fill: none;
-  stroke: #1d8fa3;
+  stroke: var(--color-data);
   stroke-dasharray: 3 2;
 }
 .sm-queue text {
-  font:
-    10.5px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
-  fill: #1d8fa3;
+  font: 10.5px var(--font-outlier);
+  fill: var(--color-data);
   text-anchor: middle;
 }
 .sm-pill {
@@ -630,11 +626,7 @@ text {
   stroke-width: 1;
 }
 .sm-pilltext {
-  font:
-    10.5px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
+  font: 10.5px var(--font-display);
   fill: var(--vp-c-text-2);
   text-anchor: middle;
 }
@@ -662,25 +654,25 @@ text {
   fill: var(--vp-c-brand-1);
 }
 .sm-packet text {
-  fill: var(--vp-c-white);
+  fill: var(--color-accent-ink);
   font-size: 11px;
   font-weight: 600;
   text-anchor: middle;
 }
 .sm-packet.tone-ticket rect {
-  fill: #1d8fa3;
+  fill: var(--color-data);
 }
 .sm-packet.tone-reply rect {
-  fill: #2e9b5f;
+  fill: var(--color-success);
 }
 .sm-packet.tone-draft rect {
-  fill: #b9661a;
+  fill: var(--brand-email);
 }
 .sm-packet.tone-data rect {
-  fill: #2e9b5f;
+  fill: var(--color-success);
 }
 .sm-packet.tone-msg rect {
-  fill: #5865d8;
+  fill: var(--brand-discord);
 }
 @keyframes sm-march {
   to {
@@ -694,18 +686,23 @@ text {
 }
 
 .sysmap-caption {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-paper);
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 14px;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
 }
 .sysmap-play {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--color-rule-2);
+  background: var(--color-key-face);
+  box-shadow: var(--shadow-key);
   color: var(--vp-c-text-1);
   display: grid;
   place-items: center;
@@ -714,6 +711,10 @@ text {
 .sysmap-play:hover {
   border-color: var(--vp-c-brand-1);
   color: var(--vp-c-brand-1);
+}
+.sysmap-play:active {
+  transform: translateY(3px);
+  box-shadow: var(--shadow-key-press);
 }
 .sysmap-play svg {
   width: 16px;
@@ -726,12 +727,10 @@ text {
 }
 .sysmap-kicker {
   font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--vp-c-text-2);
 }
 .sysmap-text p {
-  margin: 2px 0 0;
+  margin: var(--space-3xs) 0 0;
   font-size: 15px;
   line-height: 1.5;
   color: var(--vp-c-text-1);
@@ -739,26 +738,31 @@ text {
 }
 .sysmap-dots {
   display: flex;
-  gap: 6px;
+  gap: 0;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .sysmap-dots button {
-  width: 10px;
-  height: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 44px;
   padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--vp-c-text-3);
-  background: transparent;
   cursor: pointer;
 }
-.sysmap-dots button.done {
-  background: var(--vp-c-text-3);
+.sysmap-dots button::before {
+  content: "";
+  width: 12px;
+  height: 4px;
+  background: var(--color-rule-2);
 }
-.sysmap-dots button.on {
-  background: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
+.sysmap-dots button:hover::before,
+.sysmap-dots button.done::before {
+  background: var(--color-muted);
+}
+.sysmap-dots button.on::before {
+  background: var(--color-accent);
 }
 button:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
@@ -766,9 +770,6 @@ button:focus-visible {
 }
 
 @media (max-width: 640px) {
-  .sysmap {
-    padding: 4px 16px 24px;
-  }
   .sysmap-caption {
     flex-wrap: wrap;
   }

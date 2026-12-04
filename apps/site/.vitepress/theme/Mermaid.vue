@@ -32,7 +32,7 @@ onMounted(() => {
 
 <style scoped>
 .mermaid-diagram {
-  margin: 16px 0;
+  margin: var(--space-md) 0;
   overflow-x: auto;
   text-align: center;
 }

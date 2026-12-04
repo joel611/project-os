@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "redesign",
+    "depth": "full",
+    "scope": "site",
+    "shape": "Workbench",
+    "theme": "cobalt",
+    "axes": "light/grotesk-sans/cool",
+    "hero": "Stage",
+    "nav": "edge-aligned",
+    "footer": "colophon block",
+    "imagery": "the product",
+    "photos": [],
+    "entry": "visible",
+    "fingerprint": "workbench/stage/edge/colophon/product/rows",
+    "sections": ["Hero", "Switcher", "Rows", "Band", "Colophon"],
+    "signature": "live system map over a still ASCII field",
+    "waived": ["26b", "44c", "39b", "59", "77", "78"],
+    "prompt": "redesign apps/site",
+    "date": "2026-12-04"
+  }
+]

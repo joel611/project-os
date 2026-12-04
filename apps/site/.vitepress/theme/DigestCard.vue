@@ -49,12 +49,12 @@ defineProps<{
 .title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-xs);
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-xs) var(--space-sm);
   background: var(--vp-c-brand-soft);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--vp-c-brand-1);
 }
 svg {
@@ -70,21 +70,21 @@ svg {
 .draft {
   display: none;
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1.5px dashed var(--vp-c-brand-1);
   font-size: 13px;
   line-height: 1.5;
 }
 dl {
   margin: 0;
-  padding: 6px 12px 6px;
+  padding: var(--space-xs) var(--space-sm) var(--space-xs);
   font-size: 13px;
   line-height: 1.5;
 }
 dl div {
   display: flex;
-  gap: 10px;
-  padding: 3px 0;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
 }
 dt {
   width: 62px;
@@ -97,7 +97,7 @@ dd {
 .sources {
   list-style: none;
   margin: 0;
-  padding: 2px 12px 10px;
+  padding: var(--space-3xs) var(--space-sm) var(--space-sm);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -105,11 +105,11 @@ dd {
   position: relative;
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 4px 8px 4px 10px;
-  border-left: 3px solid var(--vp-c-warning-1);
-  border-radius: 0 6px 6px 0;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--color-warning);
+  border-radius: 6px;
   background: var(--vp-c-warning-soft);
 }
 .sources svg {
@@ -120,11 +120,11 @@ dd {
 }
 .tag {
   flex: none;
-  padding: 0 6px;
+  padding: 0 var(--space-xs);
   border-radius: 99px;
   background: var(--vp-c-warning-1);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--vp-c-bg);
 }
 .quote {
@@ -198,7 +198,6 @@ dd {
   from {
     opacity: 0;
     transform: translateX(-28px);
-    border-left-width: 14px;
   }
 }
 @keyframes file {

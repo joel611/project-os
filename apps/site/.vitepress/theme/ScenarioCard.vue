@@ -25,36 +25,49 @@ defineProps<{
 </template>
 
 <style scoped>
-.scn + .scn {
-  margin-top: 40px;
+.scn {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--space-lg) var(--gap-columns);
+  padding-top: var(--space-2xl);
+  border-top: 1px solid var(--color-rule);
 }
+.scn + .scn {
+  margin-top: var(--space-3xl);
+}
+/* The headline stays beside its two conversations while they scroll past. */
 .scn-head {
-  margin-bottom: 12px;
+  position: sticky;
+  top: calc(var(--vp-nav-height) + var(--space-lg));
+  align-self: start;
 }
 .scn-head h3 {
   margin: 0;
-  border: none;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+  font-size: var(--text-title);
 }
 .scn-head p {
-  margin: 4px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--vp-c-text-2);
+  margin: var(--space-md) 0 0;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--color-ink-2);
 }
 .scn-chats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: var(--space-sm);
+}
+@media (max-width: 68rem) {
+  .scn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scn-head {
+    position: static;
+  }
 }
 @media (max-width: 760px) {
   .scn-chats {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

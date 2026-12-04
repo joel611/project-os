@@ -30,7 +30,7 @@ const parts = (text: string) => {
 
 <style scoped>
 .search {
-  padding: 10px;
+  padding: var(--space-sm);
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   background: var(--vp-c-bg-elv);
@@ -38,8 +38,8 @@ const parts = (text: string) => {
 .field {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
   border: 1.5px solid var(--who);
   border-radius: 6px;
   font: 13px var(--vp-font-family-mono);
@@ -60,7 +60,7 @@ svg {
   border-right: 2px solid transparent;
 }
 .count {
-  margin: 8px 2px 4px;
+  margin: var(--space-xs) var(--space-3xs) var(--space-2xs);
   font-size: 12px;
   color: var(--vp-c-text-2);
 }
@@ -70,7 +70,7 @@ ul {
   list-style: none;
 }
 li {
-  padding: 5px 8px;
+  padding: var(--space-2xs) var(--space-xs);
   border-top: 1px solid var(--vp-c-divider);
   font-size: 13px;
   line-height: 1.5;
@@ -79,7 +79,7 @@ mark {
   border-radius: 3px;
   background: var(--vp-c-yellow-soft);
   color: inherit;
-  font-weight: 700;
+  font-weight: 600;
 }
 /* The keyword is typed, then the matches come back. */
 .live .query {
@@ -94,7 +94,7 @@ mark {
 }
 @keyframes typing {
   from {
-    width: 0;
+    clip-path: inset(0 100% 0 0);
   }
 }
 @keyframes appear {
