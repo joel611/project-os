@@ -5,7 +5,14 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { makeWikiMaintainer, newModels, parseKbAnswer } from "./index.ts";
 
-const context = { projectName: "Acme", projectContext: "", schema: "", pages: [], others: [] };
+const context = {
+  projectName: "Acme",
+  projectContext: "",
+  schema: "",
+  pages: [],
+  others: [],
+  canRead: true,
+};
 
 const answering = (
   text: string,
@@ -83,5 +90,14 @@ describe("wiki maintainer", () => {
 
   it("parses around a code fence", () => {
     expect(parseKbAnswer(ANSWER).reason).toBe("new topic");
+  });
+
+  it("reads a request to read pages, and leaves out an empty one", () => {
+    expect(parseKbAnswer('{"read":["billing"]}')).toEqual({
+      reason: "",
+      edits: [],
+      read: ["billing"],
+    });
+    expect(parseKbAnswer('{"read":[]}')).toEqual({ reason: "", edits: [] });
   });
 });

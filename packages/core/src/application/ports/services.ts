@@ -307,16 +307,20 @@ export interface KbMaintainerContext {
   readonly projectContext: string;
   /** The project's `schema` page: its own rules for how its pages are written. Empty when unwritten. */
   readonly schema: string;
-  /** The pages shown whole (`schema` excluded), within the prompt's size budget. */
+  /** The pages shown whole: the glossary, plus those the model asked to read. */
   readonly pages: ReadonlyArray<KbPage>;
-  /** The pages left out for size, by name only. */
+  /** Every other page (`schema` excluded), by name only. */
   readonly others: ReadonlyArray<KbPageRef>;
+  /** Whether the model may answer with pages to read instead of edits. */
+  readonly canRead: boolean;
 }
 
 /** The pages an LLM pass wants to add or rewrite, and why. Empty edits mean nothing to change. */
 export interface KbProposal {
   readonly reason: string;
   readonly edits: ReadonlyArray<KbEdit>;
+  /** Pages the model wants in full before it answers; its edits are ignored when set. */
+  readonly read?: ReadonlyArray<string>;
 }
 
 /**

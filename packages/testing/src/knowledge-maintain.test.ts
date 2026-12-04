@@ -6,7 +6,9 @@ import {
   kbReadPage,
   KeyValueStore,
   MAX_BODY,
-  MAX_CONTEXT_CHARS,
+  MAX_READ_CHARS,
+  MAX_READ_PAGES,
+  pagesToRead,
   MAX_EDITS,
   maintainKnowledge,
   ProjectRepository,
@@ -15,6 +17,7 @@ import {
   saveKbPage,
   writeMemory,
 } from "@project-os/core";
+import type { KbPage } from "@project-os/contracts";
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { makeTestLayer, makeWikiMaintainerRecording } from "./index.ts";
@@ -168,8 +171,9 @@ describe("maintainKnowledge", () => {
 
   it("holds a rewrite of an existing page as a proposal, and drops what the model should not write", async () => {
     const { run } = harness({
-      ingest: () => ({
+      ingest: (input) => ({
         reason: "",
+        ...(input.canRead && { read: ["export"] }),
         edits: [
           { slug: "export", title: "Export", summary: "s", body: "Now a job." },
           { slug: "index", title: "Index", summary: "s", body: "no" },
@@ -244,36 +248,78 @@ describe("maintainKnowledge", () => {
     expect(wiki.ingests).toHaveLength(0);
   });
 
-  it("shows glossary and decisions first and whole pages up to the size budget, naming the rest", async () => {
-    const { run, wiki } = harness();
-    await run(
+  it("shows only the glossary and the page list, then the pages the model asks to read", async () => {
+    const { run, wiki } = harness({
+      ingest: (input) =>
+        input.canRead
+          ? { reason: "", edits: [], read: ["billing", "nope", "schema"] }
+          : {
+              reason: "Billing is yearly now",
+              edits: [
+                { slug: "billing", title: "Billing", summary: "s", body: "Yearly." },
+                { slug: "customer", title: "Customer", summary: "s", body: "Unseen rewrite." },
+              ],
+            },
+    });
+    const out = await run(
       Effect.gen(function* () {
-        const page = (slug: string, size: number) =>
-          saveKbPage({
-            projectId: "p1",
-            actor: "a",
-            slug,
-            title: slug,
-            summary: "",
-            body: "x".repeat(size),
-          });
-        yield* page("glossary", 10);
-        yield* page("big", MAX_CONTEXT_CHARS);
-        yield* page("recent", 10);
-        yield* note("Decision");
+        const page = (slug: string, body: string) =>
+          saveKbPage({ projectId: "p1", actor: "a", slug, title: slug, summary: "", body });
+        yield* page("glossary", "**Plan**: what a customer pays for.");
+        yield* page("billing", "Monthly.");
+        yield* page("customer", "Pays monthly.");
+        yield* page("schema", "Short pages.");
+        yield* note("Billing changed to yearly");
         yield* maintainKnowledge();
+        return yield* kbListChanges({ projectId: "p1", status: "proposed" });
       }),
     );
-    expect(wiki.ingests[0]!.pages.map((p) => p.slug)).toEqual(["glossary", "recent"]);
-    expect(wiki.ingests[0]!.others.map((p) => p.slug)).toEqual(["big"]);
+    expect(wiki.ingests).toHaveLength(2);
+    expect(wiki.ingests[0]).toMatchObject({ canRead: true, schema: "Short pages." });
+    expect(wiki.ingests[0]!.pages.map((p) => p.slug)).toEqual(["glossary"]);
+    expect(wiki.ingests[0]!.others.map((p) => p.slug).toSorted()).toEqual(["billing", "customer"]);
+    // Only the existing page it asked for is added; it can't rewrite a page it never read.
+    expect(wiki.ingests[1]).toMatchObject({ canRead: false });
+    expect(wiki.ingests[1]!.pages.map((p) => p.slug)).toEqual(["glossary", "billing"]);
+    expect(out.flatMap((c) => c.revisions.map((r) => r.slug))).toEqual(["billing"]);
+  });
+
+  it("reads at most MAX_READ_PAGES pages within MAX_READ_CHARS", () => {
+    const page = (slug: string, size: number) =>
+      ({ slug, body: "x".repeat(size) }) as unknown as KbPage;
+    const pages = new Map(
+      [...Array.from({ length: 12 }, (_, i) => page(`p${i}`, 1)), page("big", MAX_READ_CHARS)].map(
+        (p) => [p.slug, p],
+      ),
+    );
+    const shown = [pages.get("p0")!];
+    const read = pagesToRead(["p0", ...pages.keys()], pages, shown);
+    expect(read.map((p) => p.slug)).toEqual([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+    ]);
+    expect(read).toHaveLength(MAX_READ_PAGES);
+    expect(pagesToRead(["big", "p1"], pages, []).map((p) => p.slug)).toEqual(["big"]);
   });
 
   it("lints a project with two pages once a week, proposing rewrites and leaving the schema out", async () => {
     const { run, wiki } = harness({
-      lint: () => ({
-        reason: "Billing page contradicts the customer page",
-        edits: [{ slug: "billing", title: "Billing", summary: "s", body: "Fixed." }],
-      }),
+      // Reads the two pages first, then fixes one.
+      lint: (input) =>
+        input.canRead
+          ? { reason: "", edits: [], read: ["billing", "customer"] }
+          : {
+              reason: "Billing page contradicts the customer page",
+              edits: [{ slug: "billing", title: "Billing", summary: "s", body: "Fixed." }],
+            },
     });
     const page = (slug: string, body: string) =>
       saveKbPage({ projectId: "p1", actor: "a", slug, title: slug, summary: "", body });
@@ -299,9 +345,12 @@ describe("maintainKnowledge", () => {
     expect(out.first[0]).toMatchObject({ linted: true, proposed: 1 });
     expect(out.second[0]).toMatchObject({ linted: false });
     expect(out.weekly[0]).toMatchObject({ linted: true });
-    expect(wiki.lints).toHaveLength(2);
+    expect(wiki.lints).toHaveLength(4);
     expect(wiki.lints[0]!.schema).toBe("Write short pages.");
-    expect(wiki.lints[0]!.pages.map((p) => p.slug).toSorted()).toEqual(["billing", "customer"]);
+    expect(wiki.lints[0]!.pages).toEqual([]);
+    expect(wiki.lints[0]!.others.map((p) => p.slug).toSorted()).toEqual(["billing", "customer"]);
+    expect(wiki.lints[1]!.pages.map((p) => p.slug)).toEqual(["billing", "customer"]);
+    expect(wiki.lints[1]!.canRead).toBe(false);
     expect(out.proposed[0]!.change).toMatchObject({
       reason: "Billing page contradicts the customer page",
       actor: "llm",

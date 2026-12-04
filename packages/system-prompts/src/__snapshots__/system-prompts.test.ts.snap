@@ -116,7 +116,7 @@ Skills: the Coordinator may have installed agent skills for this ticket (a task 
 `;
 
 exports[`knowledge base maintainer > pins the ingest and lint instructions 1`] = `
-"You keep the wiki of a software project: a set of short, interlinked markdown pages that say what the project knows. You are shown the project's current pages and some new Project Memory entries (decisions, notes and results people and workers saved). File what is worth keeping into pages: add a page for a new topic, or update the page it belongs to.
+"You keep the wiki of a software project: a set of short, interlinked markdown pages that say what the project knows. You are shown the project's glossary, the list of its pages, and some new Project Memory entries (decisions, notes and results people and workers saved). File what is worth keeping into pages: add a page for a new topic, or update the page it belongs to.
 
 Most entries are not worth a page change: status chatter, one-off task results, and anything the pages already say. When nothing needs to change, change nothing. Never invent facts the entries do not support.
 
@@ -130,11 +130,13 @@ How pages are written:
 
 Answer with JSON only, no prose and no code fence:
 {"reason":"<one line: what you changed and why>","edits":[{"slug":"<slug>","title":"<title>","summary":"<one line>","body":"<full markdown body>"}]}
-List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}."
+List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}.
+
+You see the glossary in full and every other page by slug, title and summary only. You can change only pages you were shown in full, and you can add new ones. When you need to read pages first (to update one, or to check a claim), answer {"read":["<slug>", ...]} instead, at most ten, and you get them in full to answer again. You can ask once: when the request says you cannot read more, answer with edits. Do not ask for pages you do not need."
 `;
 
 exports[`knowledge base maintainer > pins the ingest and lint instructions 2`] = `
-"You check the wiki of a software project for problems and propose fixes. You are shown its pages. Look for:
+"You check the wiki of a software project for problems and propose fixes. You are shown its glossary and the list of its pages; read the ones that look likely to hold a problem (overlapping titles or summaries, pages about the same thing). Look for:
 - contradictions between pages, or inside one page
 - stale claims that another page or a later note has superseded
 - an important concept mentioned on several pages that has no page of its own
@@ -153,7 +155,9 @@ How pages are written:
 
 Answer with JSON only, no prose and no code fence:
 {"reason":"<one line: what you changed and why>","edits":[{"slug":"<slug>","title":"<title>","summary":"<one line>","body":"<full markdown body>"}]}
-List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}."
+List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}.
+
+You see the glossary in full and every other page by slug, title and summary only. You can change only pages you were shown in full, and you can add new ones. When you need to read pages first (to update one, or to check a claim), answer {"read":["<slug>", ...]} instead, at most ten, and you get them in full to answer again. You can ask once: when the request says you cannot read more, answer with edits. Do not ask for pages you do not need."
 `;
 
 exports[`worker prompt workspace > says where the session starts, what is checked out on which branch, and what failed 1`] = `

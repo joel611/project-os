@@ -14,9 +14,11 @@ const PAGE_RULES = `How pages are written:
 
 const ANSWER = `Answer with JSON only, no prose and no code fence:
 {"reason":"<one line: what you changed and why>","edits":[{"slug":"<slug>","title":"<title>","summary":"<one line>","body":"<full markdown body>"}]}
-List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}.`;
+List only pages you add or change, at most ten. If there is nothing worth changing, answer {"reason":"","edits":[]}.
 
-export const KB_INGEST_INSTRUCTIONS = `You keep the wiki of a software project: a set of short, interlinked markdown pages that say what the project knows. You are shown the project's current pages and some new Project Memory entries (decisions, notes and results people and workers saved). File what is worth keeping into pages: add a page for a new topic, or update the page it belongs to.
+You see the glossary in full and every other page by slug, title and summary only. You can change only pages you were shown in full, and you can add new ones. When you need to read pages first (to update one, or to check a claim), answer {"read":["<slug>", ...]} instead, at most ten, and you get them in full to answer again. You can ask once: when the request says you cannot read more, answer with edits. Do not ask for pages you do not need.`;
+
+export const KB_INGEST_INSTRUCTIONS = `You keep the wiki of a software project: a set of short, interlinked markdown pages that say what the project knows. You are shown the project's glossary, the list of its pages, and some new Project Memory entries (decisions, notes and results people and workers saved). File what is worth keeping into pages: add a page for a new topic, or update the page it belongs to.
 
 Most entries are not worth a page change: status chatter, one-off task results, and anything the pages already say. When nothing needs to change, change nothing. Never invent facts the entries do not support.
 
@@ -24,7 +26,7 @@ ${PAGE_RULES}
 
 ${ANSWER}`;
 
-export const KB_LINT_INSTRUCTIONS = `You check the wiki of a software project for problems and propose fixes. You are shown its pages. Look for:
+export const KB_LINT_INSTRUCTIONS = `You check the wiki of a software project for problems and propose fixes. You are shown its glossary and the list of its pages; read the ones that look likely to hold a problem (overlapping titles or summaries, pages about the same thing). Look for:
 - contradictions between pages, or inside one page
 - stale claims that another page or a later note has superseded
 - an important concept mentioned on several pages that has no page of its own
@@ -50,13 +52,15 @@ export interface KbPromptContext {
   /** The project's own rules for its pages (its `schema` page); empty when it has none. */
   readonly schema: string;
   readonly pages: ReadonlyArray<KbPromptPage>;
-  /** Pages left out for size: named so the model links to them, never rewritten. */
-  readonly others?: ReadonlyArray<Omit<KbPromptPage, "body">>;
+  /** Pages named only: the model links to them, or asks to read them while `canRead`. */
+  readonly others: ReadonlyArray<Omit<KbPromptPage, "body">>;
+  /** Whether the model may still answer with pages to read. */
+  readonly canRead: boolean;
 }
 
 const pagesBlock = (pages: ReadonlyArray<KbPromptPage>, others: number) =>
   pages.length === 0
-    ? [others === 0 ? "(no pages yet)" : "(none shown)"]
+    ? [others === 0 ? "(no pages yet)" : "(none)"]
     : pages.flatMap((p) => [`=== ${p.slug} | ${p.title} | ${p.summary}`, p.body, ""]);
 
 const contextBlock = (input: KbPromptContext) => [
@@ -66,15 +70,19 @@ const contextBlock = (input: KbPromptContext) => [
     ? []
     : ["", "The project's own rules for its pages (schema):", input.schema]),
   "",
-  "Current pages:",
-  ...pagesBlock(input.pages, input.others?.length ?? 0),
-  ...(input.others && input.others.length > 0
+  "Pages shown in full:",
+  ...pagesBlock(input.pages, input.others.length),
+  ...(input.others.length > 0
     ? [
-        "Other pages, not shown for size (you may link to them, never rewrite them):",
+        "Other pages, by name only (slug | title | summary):",
         ...input.others.map((p) => `- ${p.slug} | ${p.title} | ${p.summary}`),
         "",
       ]
     : []),
+  input.canRead
+    ? "You can ask to read pages before you answer."
+    : "You cannot read more pages: answer with edits.",
+  "",
 ];
 
 export interface KbIngestInput extends KbPromptContext {

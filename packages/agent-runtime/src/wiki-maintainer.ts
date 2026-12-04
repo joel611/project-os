@@ -10,14 +10,17 @@ import { Effect, Layer, Schema } from "effect";
 import type { CompleteClient } from "./channel-digester.ts";
 
 const Answer = Schema.Struct({
-  reason: Schema.String,
-  edits: Schema.Array(
-    Schema.Struct({
-      slug: Schema.String,
-      title: Schema.String,
-      summary: Schema.String,
-      body: Schema.String,
-    }),
+  reason: Schema.optionalKey(Schema.String),
+  read: Schema.optionalKey(Schema.Array(Schema.String)),
+  edits: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        slug: Schema.String,
+        title: Schema.String,
+        summary: Schema.String,
+        body: Schema.String,
+      }),
+    ),
   ),
 });
 
@@ -26,7 +29,12 @@ export const parseKbAnswer = (text: string): KbProposal => {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start === -1 || end < start) throw new Error("no JSON object in the answer");
-  return Schema.decodeUnknownSync(Answer)(JSON.parse(text.slice(start, end + 1)));
+  const answer = Schema.decodeUnknownSync(Answer)(JSON.parse(text.slice(start, end + 1)));
+  return {
+    reason: answer.reason ?? "",
+    edits: answer.edits ?? [],
+    ...(answer.read && answer.read.length > 0 && { read: answer.read }),
+  };
 };
 
 /** A chat model behind the `WikiMaintainer` port: one completion per ingest or lint. */

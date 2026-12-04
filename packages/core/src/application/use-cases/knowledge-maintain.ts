@@ -4,7 +4,9 @@ import type { Project } from "../../domain/project/index.ts";
 import {
   Clock,
   KeyValueStore,
-  type KbPageRef,
+  type KbMaintainerContext,
+  type KbMaintainerError,
+  type KbProposal,
   KnowledgeBaseRepository,
   MemoryRepository,
   ProjectRepository,
@@ -31,12 +33,29 @@ export const DEFAULT_KNOWLEDGE_MAINTAIN: KnowledgeMaintainConfig = {
 /** The most pages one pass may write, and the longest page body it may write. */
 export const MAX_EDITS = 10;
 export const MAX_BODY = 20_000;
-/**
- * Page text sent to the model with an ingest or lint, in characters. Pages are shown whole,
- * glossary and decisions first, then the most recently changed, until this runs out; the rest
- * are listed by slug, title and summary only, and the model may not rewrite them.
- */
-export const MAX_CONTEXT_CHARS = 60_000;
+/** The most pages the model may ask to read in one pass, and their total size in characters. */
+export const MAX_READ_PAGES = 10;
+export const MAX_READ_CHARS = 60_000;
+
+const KB_GLOSSARY_SLUG = "glossary";
+
+/** The pages a read request names that exist and aren't shown yet, within the limits. */
+export const pagesToRead = (
+  slugs: ReadonlyArray<string>,
+  pages: ReadonlyMap<string, KbPage>,
+  shown: ReadonlyArray<KbPage>,
+): ReadonlyArray<KbPage> => {
+  const picked: KbPage[] = [];
+  let budget = MAX_READ_CHARS;
+  for (const slug of new Set(slugs)) {
+    const page = pages.get(slug);
+    if (page === undefined || slug === KB_SCHEMA_SLUG || shown.includes(page)) continue;
+    if (picked.length === MAX_READ_PAGES || page.body.length > budget) continue;
+    picked.push(page);
+    budget -= page.body.length;
+  }
+  return picked;
+};
 
 /**
  * What the model proposed, made safe: valid slugs only (not the generated `index` or the
@@ -100,45 +119,53 @@ const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowM
     const kv = yield* KeyValueStore;
     const at = new Date(nowMs).toISOString();
 
-    const load = Effect.gen(function* () {
-      const all = yield* kb.listPages(project.id);
-      const schema = all.find((p) => p.slug === KB_SCHEMA_SLUG)?.body ?? "";
-      const first = (slug: string) => (slug === "glossary" || slug === "decisions" ? 0 : 1);
-      const ordered = all
-        .filter((p) => p.slug !== KB_SCHEMA_SLUG)
-        .toSorted(
-          (a, b) => first(a.slug) - first(b.slug) || b.updatedAt.localeCompare(a.updatedAt),
-        );
-      const pages: KbPage[] = [];
-      const others: KbPageRef[] = [];
-      let budget = MAX_CONTEXT_CHARS - schema.length;
-      for (const page of ordered) {
-        if (page.body.length <= budget) {
-          pages.push(page);
-          budget -= page.body.length;
-        } else {
-          others.push({ slug: page.slug, title: page.title, summary: page.summary });
-        }
-      }
-      return {
-        context: {
+    /**
+     * Progressive loading: the model first sees the glossary and every other page by name, and
+     * may ask once to read some pages in full before it answers. It can rewrite only pages it
+     * was shown; `hidden` is the rest.
+     */
+    const consult = (
+      call: (context: KbMaintainerContext) => Effect.Effect<KbProposal, KbMaintainerError>,
+    ) =>
+      Effect.gen(function* () {
+        const all = yield* kb.listPages(project.id);
+        const bySlug = new Map(all.map((p) => [p.slug, p]));
+        const schema = bySlug.get(KB_SCHEMA_SLUG)?.body ?? "";
+        const glossary = bySlug.get(KB_GLOSSARY_SLUG);
+        const listed = all
+          .filter((p) => p.slug !== KB_SCHEMA_SLUG)
+          .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        const contextWith = (shown: ReadonlyArray<KbPage>, canRead: boolean) => ({
           projectName: project.name,
           projectContext: project.customInstructions,
           schema,
-          pages,
-          others,
-        },
-        bodies: new Map(all.map((p) => [p.slug, p.body])),
-        hidden: new Set(others.map((p) => p.slug)),
-        pageCount: all.length,
-      };
-    });
+          pages: shown,
+          others: listed
+            .filter((p) => !shown.includes(p))
+            .map((p) => ({ slug: p.slug, title: p.title, summary: p.summary })),
+          canRead,
+        });
+        let shown: KbPage[] = glossary ? [glossary] : [];
+        let proposal = yield* call(contextWith(shown, true));
+        if (proposal.read !== undefined) {
+          shown = [...shown, ...pagesToRead(proposal.read, bySlug, shown)];
+          proposal = yield* call(contextWith(shown, false));
+        }
+        const seen = new Set(shown.map((p) => p.slug));
+        return {
+          proposal,
+          bodies: new Map(all.map((p) => [p.slug, p.body])),
+          hidden: new Set(all.map((p) => p.slug).filter((slug) => !seen.has(slug))),
+          pageCount: all.length,
+        };
+      });
 
     let proposed = 0;
     const entries = yield* memory.listUningested(project.id, config.batchSize);
     if (entries.length > 0) {
-      const { context, bodies, hidden } = yield* load;
-      const proposal = yield* maintainer.ingest({ ...context, entries: entries.map(entrySummary) });
+      const { proposal, bodies, hidden } = yield* consult((context) =>
+        maintainer.ingest({ ...context, entries: entries.map(entrySummary) }),
+      );
       const edits = sanitizeEdits(proposal.edits, bodies, hidden);
       if (edits.length > 0) {
         yield* proposeKbEdits({
@@ -164,9 +191,9 @@ const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowM
       entries.length === 0 &&
       (lastLint === undefined || nowMs - Date.parse(lastLint) >= config.lintEveryMs)
     ) {
-      const { context, bodies, hidden, pageCount } = yield* load;
+      const pageCount = (yield* kb.listPages(project.id)).length;
       if (pageCount >= 2) {
-        const proposal = yield* maintainer.lint(context);
+        const { proposal, bodies, hidden } = yield* consult(maintainer.lint);
         const edits = sanitizeEdits(proposal.edits, bodies, hidden);
         if (edits.length > 0) {
           yield* proposeKbEdits({
