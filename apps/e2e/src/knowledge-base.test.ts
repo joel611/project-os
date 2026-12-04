@@ -74,7 +74,7 @@ describe("knowledge base over MCP", () => {
     });
     expect(added).toMatchObject({
       applied: true,
-      change: { status: "applied", sourceRef: ticketId, actor: box.workerId },
+      change: { status: "applied", sourceRef: ticketId, actor: `worker:${box.workerId}` },
     });
     // A first `schema` page steers the maintainer, so even a new one waits for an admin.
     expect(

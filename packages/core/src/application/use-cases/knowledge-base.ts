@@ -18,7 +18,7 @@ import {
 import { IdGenerator, KnowledgeBaseRepository } from "../ports/index.ts";
 import { nowIso } from "./tickets.ts";
 
-/** The actor recorded for changes the Coordinator's LLM makes; a Worker's batches carry its worker id. */
+/** The actor recorded for changes the Coordinator's LLM makes; a Worker's batches carry `worker:<id>`. */
 export const KB_LLM_ACTOR = "llm";
 
 const nextId = Effect.flatMap(IdGenerator, (g) => g.next);

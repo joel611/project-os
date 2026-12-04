@@ -285,7 +285,7 @@ export const makeTools = (
       run: (i) =>
         proposeKbEdits({
           projectId: i.projectId,
-          actor: caller.id,
+          actor: `worker:${caller.id}`,
           reason: i.reason,
           edits: i.edits,
           ...(i.ticketId === undefined ? {} : { sourceRef: i.ticketId }),

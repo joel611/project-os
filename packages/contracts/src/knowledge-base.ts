@@ -21,7 +21,7 @@ export const KbPage = Schema.Struct({
   body: Schema.String,
   /** Bumped on every write; a change built on an older version conflicts. */
   version: Schema.Int,
-  /** `llm`, or the id of the person who last saved it. */
+  /** `llm` (the maintainer), `worker:<id>`, or the id of the admin who last saved it. */
   updatedBy: Schema.String,
   createdAt: Timestamp,
   updatedAt: Timestamp,
