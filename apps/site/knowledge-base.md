@@ -43,10 +43,10 @@ A project can also turn on the **maintainer** in Settings. It is off by default.
 1. Takes the memory entries it has not read yet, 20 at a time, oldest first, and asks the model to file what is worth keeping into pages.
 2. When there is nothing new to read, checks the pages once a week for contradictions, stale claims, missing pages and terms the glossary says to avoid.
 
-The model sees whole pages up to about 60,000 characters, the glossary and decisions first, then the most recently changed. Other pages are named only, and it may not rewrite a page it was not shown.
+The model loads pages progressively. It starts with the glossary, the `schema` page and the list of every other page by title and summary, then asks to read the pages it needs: up to ten, about 60,000 characters. It can rewrite only pages it read, and it can always add new ones.
 
 Turning it on also reads the memory the project already has, so there is no separate backfill. If the model fails, the entries stay unread and the Coordinator tries again after 15 minutes. The maintainer uses `KB_MAINTAIN_MODEL`, else `DEFAULT_MODEL`.
 
 ::: tip Cost
-One model call per 20 memory entries, plus one lint call a week per project with at least two pages.
+One or two model calls per 20 memory entries (two when the model reads pages first), plus one or two a week per project with at least two pages for the lint.
 :::
