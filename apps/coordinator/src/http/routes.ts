@@ -565,7 +565,9 @@ export const httpRoutes = ({
       return reply(
         set,
         toResult(
+          // Newest first; every change carries its pages' full text, so the list is capped.
           listKnowledgeChanges(params.id, {
+            limit: 100,
             ...(status && { status: status as (typeof KB_CHANGE_STATUSES)[number] }),
           }),
         ),

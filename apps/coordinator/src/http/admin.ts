@@ -217,8 +217,10 @@ export const decideKnowledgeChange = (
       decision
     ];
     yield* run({ changeId, decidedBy: actorId });
-    const decided = yield* kbListChanges({ projectId });
-    return decided.find((c) => c.change.id === changeId)!;
+    return {
+      change: (yield* kb.getChange(changeId))!,
+      revisions: yield* kb.listRevisions(changeId),
+    };
   });
 
 export const listKnowledgeLog = (projectId: string, limit: number) =>

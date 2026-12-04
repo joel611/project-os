@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import {
   CHANGE_STATUS,
   diffLines,
+  kbActorLabel,
   relativeTime,
   toSlug,
   wikiLinksToMarkdown,
@@ -91,24 +92,37 @@ const PageEditor = ({
   onOpen: (slug: string) => void;
 }) => {
   const client = useQueryClient();
+  // `base` is the version the fields were loaded from; a save is checked against it, so a page
+  // that changed underneath reports a conflict instead of silently replacing the draft.
+  const [base, setBase] = useState(page);
   const [title, setTitle] = useState(page?.title ?? slug);
   const [summary, setSummary] = useState(page?.summary ?? "");
   const [body, setBody] = useState(page?.body ?? "");
   const [error, setError] = useState<Error | null>(null);
   const dirty =
-    page === null
+    base === null
       ? body !== "" || summary !== ""
-      : title !== page.title || summary !== page.summary || body !== page.body;
+      : title !== base.title || summary !== base.summary || body !== base.body;
+  const load = (next: KbPage | null) => {
+    setBase(next);
+    setTitle(next?.title ?? slug);
+    setSummary(next?.summary ?? "");
+    setBody(next?.body ?? "");
+  };
+  const moved = (page?.version ?? 0) !== (base?.version ?? 0);
+  // Nothing typed yet: follow the page. Something typed: keep it and say the page moved on.
+  if (moved && !dirty) load(page);
   const save = useMutation({
     mutationFn: () =>
       api.saveKnowledgePage(projectId, slug, {
         title,
         summary,
         body,
-        expectedVersion: page?.version ?? 0,
+        expectedVersion: base?.version ?? 0,
       }),
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       setError(null);
+      load(saved.page);
       await client.invalidateQueries({ queryKey: ["knowledge", projectId] });
     },
     onError: (e) => setError(e),
@@ -157,9 +171,16 @@ const PageEditor = ({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
         <span>
-          {page
-            ? `v${page.version} · last edit by ${page.updatedBy === "llm" ? "the Coordinator" : "an admin"}`
-            : "New page"}
+          {base ? `v${base.version} · last edit by ${kbActorLabel(base.updatedBy)}` : "New page"}
+          {moved && (
+            <span className="ml-2 text-destructive">
+              Someone changed this page (now v{page?.version ?? 0}), so saving will conflict.{" "}
+              <button type="button" className="underline" onClick={() => load(page)}>
+                Load their version
+              </button>{" "}
+              (your text is discarded).
+            </span>
+          )}
           {error && (
             <span className="ml-2 text-destructive">
               {error instanceof ApiError ? describeError(error) : error.message}
@@ -178,7 +199,7 @@ const PageEditor = ({
   );
 };
 
-/** Loads the open page, then mounts the editor on it (a new key resets its fields). */
+/** Loads the open page, then mounts the editor on it (a new slug resets its fields). */
 const OpenPage = ({
   projectId,
   slug,
@@ -200,7 +221,7 @@ const OpenPage = ({
   if (read.isError) return <QueryError error={read.error} />;
   return (
     <PageEditor
-      key={`${slug}:${read.data?.page.version ?? 0}`}
+      key={slug}
       projectId={projectId}
       slug={slug}
       page={read.data?.page ?? null}
@@ -355,7 +376,7 @@ const ChangeRow = ({
         </Badge>
         <span className="font-medium">{change.reason}</span>
         <span className="ml-auto text-xs text-muted-foreground">
-          {change.actor === "llm" ? "Coordinator" : "Admin"} · {relativeTime(change.createdAt, now)}
+          {kbActorLabel(change.actor)} · {relativeTime(change.createdAt, now)}
         </span>
       </div>
       <div className="flex flex-wrap gap-1.5">

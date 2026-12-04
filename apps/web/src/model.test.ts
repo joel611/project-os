@@ -2,6 +2,7 @@ import { TICKET_STATUSES, type Ticket } from "@project-os/contracts";
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  kbActorLabel,
   CHANGE_STATUS,
   diffLines,
   toSlug,
@@ -506,5 +507,13 @@ describe("knowledge base helpers", () => {
   it("labels every change status", () => {
     expect(CHANGE_STATUS.proposed.label).toBe("Proposed");
     expect(Object.keys(CHANGE_STATUS)).toHaveLength(5);
+  });
+});
+
+describe("kbActorLabel", () => {
+  it("names the Coordinator, a Worker, or an admin", () => {
+    expect(kbActorLabel("llm")).toBe("Coordinator");
+    expect(kbActorLabel("worker:shared-1")).toBe("Worker shared-1");
+    expect(kbActorLabel("u_123")).toBe("Admin");
   });
 });

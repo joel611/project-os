@@ -403,6 +403,14 @@ export const diffLines = (before: string | null, after: string): ReadonlyArray<D
   return out;
 };
 
+/** Who made a Knowledge Base change or last saved a page, from its actor. */
+export const kbActorLabel = (actor: string): string =>
+  actor === "llm"
+    ? "Coordinator"
+    : actor.startsWith("worker:")
+      ? `Worker ${actor.slice("worker:".length)}`
+      : "Admin";
+
 export const CHANGE_STATUS: Readonly<
   Record<KbChangeStatus, { readonly label: string; readonly tone: Tone }>
 > = {
