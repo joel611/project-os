@@ -31,7 +31,7 @@ defineProps<{ title: string; lines: string[]; live: boolean }>();
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 82px;
+  height: 136px;
   overflow: hidden;
   mask-image: linear-gradient(transparent, var(--color-ink) 45%);
 }
@@ -63,7 +63,7 @@ i {
 }
 @keyframes scroll {
   from {
-    transform: translateY(calc(100% - 82px));
+    transform: translateY(60%);
   }
 }
 @media (prefers-reduced-motion: reduce), print {

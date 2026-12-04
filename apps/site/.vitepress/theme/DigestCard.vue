@@ -123,7 +123,7 @@ dd {
   padding: 0 var(--space-xs);
   border-radius: 99px;
   background: var(--vp-c-warning-1);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--vp-c-bg);
 }

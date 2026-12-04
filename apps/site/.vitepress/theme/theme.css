@@ -9,10 +9,11 @@
 /* Hallmark · waive 77 · docs reading page /how-it-works, one text section beside sidebar and outline · prose measure is deliberate on documentation */
 /* Hallmark · waive 78 · docs reading page /how-it-works, h2 at 31px under a 39px title · documentation heads stay at reading scale */
 /* Hallmark · answered F19 · the fourth weight is VitePress chrome and search UI on reading pages, the site's own components stop at 600 */
+/* Hallmark · answered F4 · the filled step marker in the system map is a progress indicator, not a second primary button */
 /* Hallmark · dismissed 10b · the digest draft collapses once as the memory point is saved, one small element, existing behaviour */
-/* Hallmark · answered F4 · the selected scenario tab is a pressed key on a wash, not a second filled primary; the band repeats the hero's one primary */
 /* Hallmark · reworded "The control tower for your team's AI agents" to "The control tower for your team’s AI agents" · F1 typographic apostrophe */
 /* Hallmark · reworded "Ready to clear your team's questions?" to "Ready to clear your team’s questions?" · F1 typographic apostrophe */
+/* Hallmark · dropped @keydown, @click="active = i", tab ids and panel ids on the case study · the user replaced the tabs with three stacked stories */
 /* Hallmark · dropped "project-os" hero heading · the wordmark in the nav already carries the name above the headline */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -199,7 +200,6 @@ h3,
 
 @supports (corner-shape: bevel) {
   .sysmap-frame,
-  .scenarios .tabs,
   .vp-doc div[class*="language-"] {
     border-radius: var(--cut-l) 4px;
     corner-shape: bevel round;

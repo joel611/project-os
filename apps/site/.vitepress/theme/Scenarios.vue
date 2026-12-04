@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
 import ScenarioCard from "./ScenarioCard.vue";
 import type { ChatItem } from "./ChatWindow.vue";
 
@@ -500,30 +499,6 @@ const scenarios: Scenario[] = [
     ],
   },
 ];
-
-const TAB_LABEL: Record<string, string> = {
-  estimate: "PM can't see the code",
-  decision: "Nobody remembers why",
-  copy: "Small edits need a developer",
-};
-
-// Only the selected story is mounted, so it plays from the start and nothing runs unseen.
-const active = ref(0);
-const tabs = ref<HTMLButtonElement[]>([]);
-const onKey = async (event: KeyboardEvent) => {
-  const last = scenarios.length - 1;
-  const next = {
-    ArrowRight: active.value === last ? 0 : active.value + 1,
-    ArrowLeft: active.value === 0 ? last : active.value - 1,
-    Home: 0,
-    End: last,
-  }[event.key];
-  if (next === undefined) return;
-  event.preventDefault();
-  active.value = next;
-  await nextTick();
-  tabs.value.find((tab) => tab.id === `tab-${scenarios[next]!.id}`)?.focus();
-};
 </script>
 
 <template>
@@ -537,32 +512,7 @@ const onKey = async (event: KeyboardEvent) => {
         <p class="legend">Messages are illustrative.</p>
       </div>
     </header>
-    <div class="tabs" role="tablist" aria-label="Scenarios" @keydown="onKey">
-      <button
-        v-for="(s, i) in scenarios"
-        :id="`tab-${s.id}`"
-        :key="s.id"
-        ref="tabs"
-        type="button"
-        role="tab"
-        :aria-selected="i === active"
-        :aria-controls="`panel-${s.id}`"
-        :tabindex="i === active ? 0 : -1"
-        @click="active = i"
-      >
-        {{ TAB_LABEL[s.id] }}
-      </button>
-    </div>
-    <div
-      v-for="(s, i) in scenarios"
-      v-show="i === active"
-      :id="`panel-${s.id}`"
-      :key="s.id"
-      role="tabpanel"
-      :aria-labelledby="`tab-${s.id}`"
-    >
-      <ScenarioCard v-if="i === active" v-bind="s" />
-    </div>
+    <ScenarioCard v-for="s in scenarios" :key="s.id" v-bind="s" />
   </section>
 </template>
 
@@ -585,54 +535,8 @@ const onKey = async (event: KeyboardEvent) => {
   font-size: var(--text-sm);
   color: var(--color-muted);
 }
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-xs);
-  margin-bottom: var(--space-xl);
-  padding: var(--space-xs) var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
-  background: var(--color-paper-3);
-}
-.tabs button {
-  min-height: 48px;
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--color-rule-2);
-  border-radius: var(--radius-input);
-  background: var(--color-key-face);
-  box-shadow: var(--shadow-key);
-  font: 500 var(--text-md) / 1.3 var(--font-display);
-  color: var(--color-ink);
-  cursor: pointer;
-  transition:
-    transform var(--dur-micro) var(--ease-out),
-    box-shadow var(--dur-micro) var(--ease-out);
-}
-.tabs button:hover {
-  transform: translateY(-1px);
-}
-.tabs button:active,
-.tabs button[aria-selected="true"] {
-  transform: translateY(3px);
-  box-shadow: var(--shadow-key-press);
-}
-.tabs button[aria-selected="true"] {
-  border-color: var(--color-accent);
-  background: var(--color-accent-wash);
-  color: var(--color-accent);
-}
-.tabs button:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
 @media (max-width: 60rem) {
   .scn-intro {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 52rem) {
-  .tabs {
     grid-template-columns: minmax(0, 1fr);
   }
 }
