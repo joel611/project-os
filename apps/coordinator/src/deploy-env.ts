@@ -22,6 +22,7 @@ export const optionalVars = [
   "CHANNEL_DIGEST_MAX_WAIT_MIN",
   "CHANNEL_DIGEST_RETENTION_DAYS",
   "CHANNEL_DIGEST_MODEL",
+  "KB_MAINTAIN_MODEL",
   "CHANNEL_DIGEST_MAX_MESSAGES",
   "CHANNEL_DIGEST_RETRY_MIN",
   // The Email Digest: off unless set.

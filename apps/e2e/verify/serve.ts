@@ -16,6 +16,7 @@ import {
   AgentRuntimeEcho,
   classifierReturning,
   makeChannelDigesterRecording,
+  makeWikiMaintainerRecording,
   makeEmailClassifierFake,
   makeSidekickRecording,
 } from "@project-os/testing";
@@ -87,6 +88,7 @@ const coordinator = assembleCoordinator({
       AgentRuntimeEcho,
       makeSidekickRecording().layer,
       makeChannelDigesterRecording().layer,
+      makeWikiMaintainerRecording().layer,
       makeEmailClassifierFake().layer,
     ),
   providers: {

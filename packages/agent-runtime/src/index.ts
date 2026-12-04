@@ -7,3 +7,4 @@ export * from "./models.ts";
 export * from "./otel.ts";
 export * from "./sidekick-tools.ts";
 export * from "./storage.ts";
+export * from "./wiki-maintainer.ts";

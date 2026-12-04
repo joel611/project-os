@@ -13,6 +13,8 @@ export interface ModelConfig {
   readonly default: ModelRef;
   /** `CHANNEL_DIGEST_MODEL`, else the default. */
   readonly channelDigest: ModelRef;
+  /** `KB_MAINTAIN_MODEL`, else the default: files memory into Knowledge Base pages. */
+  readonly knowledgeBase: ModelRef;
   /** `DECISION_MODEL`: the intent classifier. Never falls back to the default. */
   readonly decision: ModelRef;
 }
@@ -70,6 +72,7 @@ export const modelConfig = (source: Source = process.env): ModelConfig => {
   return {
     default: fallback,
     channelDigest: optional("CHANNEL_DIGEST_MODEL") ?? fallback,
+    knowledgeBase: optional("KB_MAINTAIN_MODEL") ?? fallback,
     decision: optional("DECISION_MODEL") ?? parseModelRef("DECISION_MODEL", DEFAULT_DECISION_MODEL),
   };
 };

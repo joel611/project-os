@@ -17,6 +17,7 @@ import {
   KeyValueStoreInMemory,
   makeAssetStoreRecording,
   makeChannelDigesterRecording,
+  makeWikiMaintainerRecording,
   makeChannelGatewayRecording,
   makeSidekickRecording,
   makeSkillSourceFake,
@@ -64,6 +65,8 @@ export const makeTestLayer = (options?: {
   readonly failAssetStore?: string;
   /** Make every Channel Digest model call fail with this message. */
   readonly failDigest?: string;
+  /** Replace the default Knowledge Base maintainer (see `makeWikiMaintainerRecording`). */
+  readonly wiki?: ReturnType<typeof makeWikiMaintainerRecording>;
   /** Make every Sidekick turn fail with this message. */
   readonly failSidekick?: string;
   /** Have each Sidekick turn ask for this provider's token, as one of its tools would. */
@@ -79,6 +82,7 @@ export const makeTestLayer = (options?: {
   /** Make every email classification fail with this message. */
   readonly failEmailClassify?: string;
 }) => {
+  const wiki = options?.wiki ?? makeWikiMaintainerRecording();
   const emailSource = makeEmailSourceFake();
   const emailClassifier = makeEmailClassifierFake({
     ...(options?.emailConfidence === undefined ? {} : { confidence: options.emailConfidence }),
@@ -140,6 +144,7 @@ export const makeTestLayer = (options?: {
     }),
     sidekick.layer,
     digester.layer,
+    wiki.layer,
     IdGeneratorSequential,
     connections.layer,
     assets.layer,
@@ -148,6 +153,8 @@ export const makeTestLayer = (options?: {
     layer,
     /** Files `AssetStore.ingest` copied: storage key to source URL. */
     storedAssets: assets.stored,
+    /** What the Knowledge Base maintainer was asked: ingests and lints. */
+    wikiCalls: { ingests: wiki.ingests, lints: wiki.lints },
     /** Calls the Channel Digest made to its model. */
     digestCalls: digester.calls,
     /** The mailbox: queue mail with `deliver`, break it with `fail`. */

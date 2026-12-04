@@ -4,7 +4,7 @@ import { formatModelRef, modelConfig } from "@project-os/config";
 import type { AgentRuntime, Sidekick } from "@project-os/core";
 import { Layer } from "effect";
 import type { CoordinatorAdapters } from "./assembly.ts";
-import { channelDigester } from "./digest/index.ts";
+import { channelDigester, wikiMaintainer } from "./digest/index.ts";
 import { emailClassifier } from "./email/index.ts";
 
 /** What a platform's agent runtime is built from. */
@@ -33,6 +33,7 @@ export const piAi =
         makeIntentClassifier({ classifier: models, model: jev }),
         agent({ models, model: refs.default, adminActions }),
         channelDigester(models, refs.channelDigest),
+        wikiMaintainer(models, refs.knowledgeBase),
         emailClassifier(models, refs.decision),
       ),
     );

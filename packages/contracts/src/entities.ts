@@ -138,6 +138,8 @@ export const Project = Schema.Struct({
   channelDigest: Schema.Boolean,
   /** Channel Digest: also post in the channel what it saved. */
   channelDigestNotify: Schema.Boolean,
+  /** Knowledge Base: the Coordinator files memory into pages and lints them. Off by default. */
+  knowledgeMaintain: Schema.Boolean,
   status: Schema.Literals(["active", "archived", "deleted"]),
   createdBy: Schema.NullOr(Schema.String),
   createdAt: Timestamp,

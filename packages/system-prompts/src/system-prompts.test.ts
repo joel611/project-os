@@ -9,6 +9,10 @@ import {
   EXECUTOR_QUESTION,
   INTENT_CRITERIA,
   INTENT_QUESTION,
+  KB_INGEST_INSTRUCTIONS,
+  KB_LINT_INSTRUCTIONS,
+  kbIngestRequest,
+  kbLintRequest,
   SCOPE_CRITERIA,
   SCOPE_QUESTION,
   ticketContext,
@@ -287,5 +291,57 @@ describe("email classification prompts", () => {
     expect(emailClassifyMessage({ from: "a", subject: "b", body: "short" }).endsWith("short")).toBe(
       true,
     );
+  });
+});
+
+describe("knowledge base maintainer", () => {
+  const context = {
+    projectName: "Acme",
+    projectContext: "Web shop",
+    schema: "Keep pages short.",
+    pages: [{ slug: "glossary", title: "Glossary", summary: "Terms", body: "**Plan**: x" }],
+    others: [{ slug: "billing", title: "Billing", summary: "How we bill" }],
+    canRead: true,
+  };
+
+  it("pins the ingest and lint instructions", () => {
+    expect(KB_INGEST_INSTRUCTIONS).toMatchSnapshot();
+    expect(KB_LINT_INSTRUCTIONS).toMatchSnapshot();
+  });
+
+  it("shows the project, its rules, the pages shown, the page list and the new entries", () => {
+    const entries = [{ id: "e1", type: "decision", title: "Bill yearly", content: "Yearly now." }];
+    expect(kbIngestRequest({ ...context, entries }).split("\n")).toEqual([
+      "Project: Acme",
+      "About the project: Web shop",
+      "",
+      "The project's own rules for its pages (schema):",
+      "Keep pages short.",
+      "",
+      "Pages shown in full:",
+      "=== glossary | Glossary | Terms",
+      "**Plan**: x",
+      "",
+      "Other pages, by name only (slug | title | summary):",
+      "- billing | Billing | How we bill",
+      "",
+      "You can ask to read pages before you answer.",
+      "",
+      "New memory entries, oldest first:",
+      "[e1] (decision) Bill yearly: Yearly now.",
+    ]);
+  });
+
+  it("says when it cannot read more, and when there are no pages", () => {
+    const empty = { ...context, projectContext: " ", schema: "", pages: [], canRead: false };
+    expect(kbLintRequest({ ...empty, others: [] }).split("\n")).toEqual([
+      "Project: Acme",
+      "",
+      "Pages shown in full:",
+      "(no pages yet)",
+      "You cannot read more pages: answer with edits.",
+      "",
+    ]);
+    expect(kbLintRequest(empty)).toContain("Pages shown in full:\n(none)\nOther pages");
   });
 });

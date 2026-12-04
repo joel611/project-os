@@ -23,6 +23,7 @@ import {
   AgentRuntimeEcho,
   type ChannelDigestCall,
   makeChannelDigesterRecording,
+  makeWikiMaintainerRecording,
   makeEmailClassifierFake,
   makeSidekickRecording,
   type SidekickCall,
@@ -143,6 +144,10 @@ export interface Stack {
    * for a quiet channel unless `config` says so.
    */
   readonly runDigest: (config?: Partial<ChannelDigestConfig>) => Promise<ReadonlyArray<DigestRun>>;
+  /** What the Knowledge Base maintainer was asked. */
+  readonly wikiCalls: { readonly ingests: unknown[]; readonly lints: unknown[] };
+  /** One run of the `knowledge-base` job, as the Cron tick does. */
+  readonly runKnowledge: () => Promise<void>;
   /**
    * The Email Digest, when started with `email`: a fake Gmail API on localhost that the real
    * Gmail reader talks to, and the run the Cron tick makes.
@@ -242,6 +247,8 @@ export const startStack = async (options: {
   readonly maxAttachmentBytes?: number;
   /** Make every Channel Digest model call fail with this message. */
   readonly failDigest?: string;
+  /** Every Knowledge Base maintainer call fails with this message. */
+  readonly failKnowledge?: string;
   /**
    * Turns the Email Digest on (`EMAIL_DIGEST`): Google linking asks for Gmail read access, mail
    * is read from a fake Gmail API on localhost, and a fake classifier matches project names.
@@ -385,6 +392,10 @@ export const startStack = async (options: {
     options.failDigest === undefined ? {} : { fail: options.failDigest },
   );
 
+  const wiki = makeWikiMaintainerRecording(
+    options.failKnowledge === undefined ? {} : { fail: options.failKnowledge },
+  );
+
   // Better Auth and the signed links need the Coordinator's URL when it is assembled, so the
   // port is taken first and hands requests to the app built for it.
   let handle: (request: Request) => Response | Promise<Response>;
@@ -440,6 +451,7 @@ export const startStack = async (options: {
         AgentRuntimeEcho,
         sidekick.layer,
         digester.layer,
+        wiki.layer,
         emailClassifier.layer,
       ),
     providers: {
@@ -533,6 +545,8 @@ export const startStack = async (options: {
     },
     sidekickCalls: sidekick.calls,
     digestCalls: digester.calls,
+    wikiCalls: { ingests: wiki.ingests, lints: wiki.lints },
+    runKnowledge: () => coordinator.jobs.find((job) => job.name === "knowledge-base")!.run(),
     runDigest: (config) =>
       runtime.runPromise(digestChannels({ ...DEFAULT_CHANNEL_DIGEST, quietMs: 0, ...config })),
     ...(gmail && {

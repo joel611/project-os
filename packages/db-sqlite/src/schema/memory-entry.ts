@@ -25,6 +25,8 @@ export const memoryEntries = sqliteTable(
     sourceMetadata: text("source_metadata", { mode: "json" }),
     createdBy: text("created_by"),
     createdAt: text("created_at").notNull(),
+    /** When the Knowledge Base maintainer read this entry; null until it has. */
+    kbIngestedAt: text("kb_ingested_at"),
   },
   (t) => [index("memory_entries_project_created_idx").on(t.projectId, t.createdAt)],
 );

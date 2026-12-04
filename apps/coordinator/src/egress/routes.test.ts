@@ -74,6 +74,7 @@ const setUp = async (options: { readonly adaLinked?: boolean; readonly tickets?:
         defaultResponseChannelId: null,
         channelDigest: true,
         channelDigestNotify: false,
+        knowledgeMaintain: false,
         status: "active",
         createdBy: null,
         createdAt: T0,

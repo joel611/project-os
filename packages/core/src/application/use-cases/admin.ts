@@ -40,6 +40,7 @@ export const createProject = (input: {
       defaultResponseChannelId: null,
       channelDigest: true,
       channelDigestNotify: false,
+      knowledgeMaintain: false,
       status: "active",
       createdBy: null,
       createdAt: at,
@@ -54,6 +55,7 @@ export const updateProject = (input: {
   readonly customInstructions?: string;
   readonly channelDigest?: boolean;
   readonly channelDigestNotify?: boolean;
+  readonly knowledgeMaintain?: boolean;
 }) =>
   Effect.gen(function* () {
     const repo = yield* ProjectRepository;
@@ -65,6 +67,7 @@ export const updateProject = (input: {
       customInstructions: input.customInstructions ?? current.customInstructions,
       channelDigest: input.channelDigest ?? current.channelDigest,
       channelDigestNotify: input.channelDigestNotify ?? current.channelDigestNotify,
+      knowledgeMaintain: input.knowledgeMaintain ?? current.knowledgeMaintain,
       updatedAt: yield* nowIso,
     });
   });

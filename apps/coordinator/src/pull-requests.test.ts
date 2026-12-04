@@ -35,17 +35,11 @@ const makeHarness = (folder = migrationsFolder) => {
   migrate(db, { migrationsFolder: folder });
   const createdAt = new Date(T0).toISOString();
   db.insert(schema.orgs).values({ id: "o1", name: "Org", createdAt }).run();
-  db.insert(schema.projects)
-    .values({
-      id: "p1",
-      orgId: "o1",
-      name: "P",
-      customInstructions: "",
-      status: "active",
-      createdAt,
-      updatedAt: createdAt,
-    })
-    .run();
+  // Raw SQL: `folder` may hold migrations older than the columns the schema now has.
+  sqlite.run(
+    "insert into projects (id, org_id, name, custom_instructions, status, created_at, updated_at) values ('p1', 'o1', 'P', '', 'active', ?, ?)",
+    [createdAt, createdAt],
+  );
   const gateway = makeChannelGatewayRecording();
   const connections = makeUserConnectionsInMemory();
   connections.link(ADA, "github", "gh-token");

@@ -3,6 +3,10 @@ import {
   ChannelCreateFailed,
   ChannelRenameFailed,
   ChannelDigester,
+  KbMaintainerError,
+  type KbMaintainerContext,
+  type KbProposal,
+  WikiMaintainer,
   ChannelDigestError,
   ChannelMessageRepository,
   type DigestPoint,
@@ -307,6 +311,7 @@ export const ProjectSourceRepositoryInMemory = Layer.sync(ProjectSourceRepositor
 
 export const MemoryRepositoryInMemory = Layer.sync(MemoryRepository, () => {
   const entries: MemoryEntry[] = [];
+  const ingested = new Set<string>();
   const forProject = (projectId: string) =>
     entries.filter((e) => e.projectId === projectId).reverse();
   return {
@@ -327,6 +332,14 @@ export const MemoryRepositoryInMemory = Layer.sync(MemoryRepository, () => {
         return forProject(projectId)
           .filter((e) => `${e.title}\n${e.content}`.toLowerCase().includes(q))
           .slice(0, limit);
+      }),
+    listUningested: (projectId, limit) =>
+      Effect.sync(() =>
+        entries.filter((e) => e.projectId === projectId && !ingested.has(e.id)).slice(0, limit),
+      ),
+    markIngested: (ids) =>
+      Effect.sync(() => {
+        for (const id of ids) ingested.add(id);
       }),
   };
 });
@@ -447,6 +460,54 @@ export const makeChannelDigesterRecording = (options?: { readonly fail?: string 
       }),
   });
   return { layer, calls };
+};
+
+type WikiIngestInput = Parameters<(typeof WikiMaintainer)["Service"]["ingest"]>[0];
+
+/**
+ * Wiki maintainer that needs no model. By default ingest files each entry as its own page
+ * (slug from its title) and lint finds nothing; `ingest` and `lint` replace that, `fail` makes
+ * every call fail. Records each call.
+ */
+export const makeWikiMaintainerRecording = (options?: {
+  readonly fail?: string;
+  readonly ingest?: (input: WikiIngestInput) => KbProposal;
+  readonly lint?: (input: KbMaintainerContext) => KbProposal;
+}) => {
+  const ingests: WikiIngestInput[] = [];
+  const lints: KbMaintainerContext[] = [];
+  const layer = Layer.succeed(WikiMaintainer, {
+    ingest: (input) =>
+      Effect.suspend(() => {
+        ingests.push(input);
+        if (options?.fail !== undefined) {
+          return Effect.fail(new KbMaintainerError({ message: options.fail }));
+        }
+        return Effect.succeed(
+          options?.ingest?.(input) ?? {
+            reason: `Filed ${input.entries.length} memory entries`,
+            edits: input.entries.map((e) => ({
+              slug: e.title
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-|-$/g, ""),
+              title: e.title,
+              summary: e.title,
+              body: e.content,
+            })),
+          },
+        );
+      }),
+    lint: (input) =>
+      Effect.suspend(() => {
+        lints.push(input);
+        if (options?.fail !== undefined) {
+          return Effect.fail(new KbMaintainerError({ message: options.fail }));
+        }
+        return Effect.succeed(options?.lint?.(input) ?? { reason: "", edits: [] });
+      }),
+  });
+  return { layer, ingests, lints };
 };
 
 export const WorkerRepositoryInMemory = Layer.sync(WorkerRepository, () => {
