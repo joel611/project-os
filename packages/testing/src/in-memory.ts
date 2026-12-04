@@ -20,6 +20,7 @@ import {
   KeyValueStore,
   AuditLogRepository,
   RunRepository,
+  KnowledgeBaseRepository,
   MemoryRepository,
   NotConnected,
   type Person,
@@ -69,6 +70,10 @@ import {
   type RenameChannelInstruction,
   type CreateThreadInstruction,
   type PromptInstruction,
+  type KbChange,
+  type KbLogEntry,
+  type KbPage,
+  type KbRevision,
   type MemoryEntry,
   type ReactInstruction,
   type ReplyInstruction,
@@ -972,3 +977,85 @@ export const RunRepositoryInMemory = Layer.effect(
     });
   }),
 );
+
+export const KnowledgeBaseRepositoryInMemory = Layer.sync(KnowledgeBaseRepository, () => {
+  const pages = new Map<string, KbPage>();
+  const links = new Map<
+    string,
+    { readonly projectId: string; readonly to: ReadonlyArray<string> }
+  >();
+  const changes: KbChange[] = [];
+  const revisions: KbRevision[] = [];
+  const entries: KbLogEntry[] = [];
+  const key = (projectId: string, slug: string) => `${projectId}/${slug}`;
+  const forProject = (projectId: string) =>
+    [...pages.values()].filter((p) => p.projectId === projectId);
+  return {
+    listPages: (projectId) =>
+      Effect.sync(() => forProject(projectId).toSorted((a, b) => a.slug.localeCompare(b.slug))),
+    getPage: (projectId, slug) => Effect.sync(() => pages.get(key(projectId, slug)) ?? null),
+    searchPages: (projectId, query, limit) =>
+      Effect.sync(() => {
+        const q = query.toLowerCase();
+        return forProject(projectId)
+          .filter((p) => `${p.title}\n${p.summary}\n${p.body}`.toLowerCase().includes(q))
+          .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .slice(0, limit);
+      }),
+    putPage: (page) =>
+      Effect.sync(() => {
+        pages.set(key(page.projectId, page.slug), page);
+      }),
+    deletePage: (pageId) =>
+      Effect.sync(() => {
+        for (const [k, page] of pages) if (page.id === pageId) pages.delete(k);
+        links.delete(pageId);
+      }),
+    setLinks: (page, toSlugs) =>
+      Effect.sync(() => {
+        links.set(page.id, { projectId: page.projectId, to: toSlugs });
+      }),
+    backlinks: (projectId, slug) =>
+      Effect.sync(() =>
+        forProject(projectId)
+          .filter((p) => links.get(p.id)?.to.includes(slug) === true)
+          .map((p) => p.slug)
+          .toSorted(),
+      ),
+    insertChange: (change, revs) =>
+      Effect.sync(() => {
+        changes.push(change);
+        revisions.push(...revs);
+      }),
+    getChange: (changeId) => Effect.sync(() => changes.find((c) => c.id === changeId) ?? null),
+    listChanges: (projectId, options) =>
+      Effect.sync(() =>
+        changes
+          .filter(
+            (c) =>
+              c.projectId === projectId &&
+              (options?.status === undefined || c.status === options.status),
+          )
+          .toReversed()
+          .slice(0, options?.limit),
+      ),
+    setChangeStatus: (changeId, status, decidedBy, decidedAt) =>
+      Effect.sync(() => {
+        const index = changes.findIndex((c) => c.id === changeId);
+        changes[index] = { ...changes[index]!, status, decidedBy, decidedAt };
+      }),
+    listRevisions: (changeId) =>
+      Effect.sync(() => revisions.filter((r) => r.changeId === changeId)),
+    appendLog: (entry) =>
+      Effect.sync(() => {
+        entries.push(entry);
+      }),
+    listLog: (projectId, limit) =>
+      Effect.sync(() =>
+        entries
+          .filter((e) => e.projectId === projectId)
+          .toReversed()
+          .slice(0, limit),
+      ),
+  };
+});

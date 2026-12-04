@@ -17,6 +17,11 @@ import {
   heartbeat,
   IdGenerator,
   KeyValueStore,
+  KnowledgeBaseRepository,
+  kbIndex,
+  kbReadPage,
+  kbSearch,
+  proposeKbEdits,
   listAssigned,
   listProjectSources,
   listTicketAttachments,
@@ -46,6 +51,7 @@ export type McpServices =
   | Clock
   | IdGenerator
   | KeyValueStore
+  | KnowledgeBaseRepository
   | MemoryRepository
   | ProjectRepository
   | ProjectSourceRepository
@@ -237,6 +243,53 @@ export const makeTools = (
       output: C.ProjectMemoryWriteOutput,
       guard: onProject,
       run: (i) => Effect.map(writeMemory(i), (entry) => ({ entry })),
+    }),
+    define({
+      name: "kb_index",
+      description:
+        "List the project's Knowledge Base pages (slug, title, one-line summary). Read it first, then " +
+        "kb_read the pages that matter. Prefer it to project_memory_read for what the project knows.",
+      input: C.KbIndexInput,
+      output: C.KbIndexOutput,
+      guard: onProject,
+      run: (i) => Effect.map(kbIndex(i), (pages) => ({ pages })),
+    }),
+    define({
+      name: "kb_read",
+      description:
+        "Read one Knowledge Base page by slug, with the slugs of pages that link to it. Pages link " +
+        "to each other with [[slug]]. `glossary` holds the project's own terms: use them.",
+      input: C.KbReadInput,
+      output: C.KbReadOutput,
+      guard: onProject,
+      run: kbReadPage,
+    }),
+    define({
+      name: "kb_search",
+      description: "Search Knowledge Base pages by text in their title, summary or body.",
+      input: C.KbSearchInput,
+      output: C.KbSearchOutput,
+      guard: onProject,
+      run: (i) => Effect.map(kbSearch(i), (pages) => ({ pages })),
+    }),
+    define({
+      name: "kb_propose",
+      description:
+        "Propose durable knowledge for the Knowledge Base as one batch of pages (full markdown body, " +
+        "[[slug]] links, a one-line summary each). A batch that only adds pages is applied at once; " +
+        "one that rewrites an existing page waits for an admin to accept it. Read the page with " +
+        "kb_read first and send its whole new body. Keep it factual and link sources; never include secrets.",
+      input: C.KbProposeInput,
+      output: C.KbProposeOutput,
+      guard: onProject,
+      run: (i) =>
+        proposeKbEdits({
+          projectId: i.projectId,
+          actor: `worker:${caller.id}`,
+          reason: i.reason,
+          edits: i.edits,
+          ...(i.ticketId === undefined ? {} : { sourceRef: i.ticketId }),
+        }),
     }),
     define({
       name: "project_sources_list",

@@ -18,3 +18,4 @@ export * from "./runs.ts";
 export * from "./worker-http.ts";
 export * from "./email.ts";
 export * from "./pull-requests.ts";
+export * from "./knowledge-base.ts";

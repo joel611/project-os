@@ -13,6 +13,7 @@ import {
   AuditLogRepository,
   ChannelMessageRepository,
   EmailRepository,
+  KnowledgeBaseRepository,
   MemoryRepository,
   ProjectRepository,
   ProjectSourceRepository,
@@ -20,6 +21,10 @@ import {
   SkillRepository,
   TicketRepository,
   WorkerRepository,
+  type KbChange,
+  type KbLogEntry,
+  type KbPage,
+  type KbRevision,
   type Project,
   type ProjectSource,
   type Ticket,
@@ -63,6 +68,7 @@ const run = <A, E>(
     | SkillRepository
     | RunRepository
     | EmailRepository
+    | KnowledgeBaseRepository
   >,
   db = makeDb(),
 ) => Effect.runPromise(program.pipe(Effect.provide(reposOf(db))));
@@ -1523,5 +1529,138 @@ describe("EmailRepository", () => {
     expect(out.examples).toEqual(["e1"]);
     expect(out.removed).toBe(2);
     expect(out.left).toEqual(["e1", "e2", "e5"]);
+  });
+});
+
+describe("KnowledgeBaseRepository", () => {
+  const page = (over: Partial<KbPage> = {}): KbPage => ({
+    id: "k1",
+    projectId: "p1",
+    slug: "export",
+    title: "Export",
+    summary: "How export works",
+    body: "Runs as a job. 100% done_",
+    version: 1,
+    updatedBy: "llm",
+    createdAt: T0,
+    updatedAt: T0,
+    ...over,
+  });
+
+  it("upserts pages by slug, searches, lists, links and deletes", async () => {
+    const out = await run(
+      Effect.gen(function* () {
+        yield* seeded;
+        const kb = yield* KnowledgeBaseRepository;
+        yield* kb.putPage(page());
+        yield* kb.putPage(page({ id: "k2", slug: "glossary", title: "Glossary", updatedAt: T1 }));
+        yield* kb.putPage(page({ id: "ignored", body: "Rewritten.", version: 2, updatedAt: T2 }));
+        yield* kb.setLinks({ id: "k1", projectId: "p1" }, ["glossary", "jobs"]);
+        yield* kb.setLinks({ id: "k1", projectId: "p1" }, ["glossary"]);
+        const result = {
+          listed: (yield* kb.listPages("p1")).map((p) => [p.slug, p.version, p.body]),
+          got: (yield* kb.getPage("p1", "export"))?.id,
+          missing: yield* kb.getPage("p1", "nope"),
+          search: (yield* kb.searchPages("p1", "REWRITTEN")).map((p) => p.slug),
+          wildcard: (yield* kb.searchPages("p1", "%")).length,
+          limited: (yield* kb.searchPages("p1", "o", 1)).length,
+          back: yield* kb.backlinks("p1", "glossary"),
+          noBack: yield* kb.backlinks("p1", "jobs"),
+        };
+        yield* kb.setLinks({ id: "k1", projectId: "p1" }, []);
+        const cleared = yield* kb.backlinks("p1", "glossary");
+        yield* kb.deletePage("k1");
+        return { ...result, cleared, afterDelete: (yield* kb.listPages("p1")).map((p) => p.slug) };
+      }),
+    );
+    expect(out.listed).toEqual([
+      ["export", 2, "Rewritten."],
+      ["glossary", 1, "Runs as a job. 100% done_"],
+    ]);
+    expect(out.got).toBe("k1");
+    expect(out.missing).toBeNull();
+    expect(out.search).toEqual(["export"]);
+    expect(out.wildcard).toBe(1); // the literal "%" in one body, not a wildcard
+    expect(out.limited).toBe(1);
+    expect(out.back).toEqual(["export"]);
+    expect(out.noBack).toEqual([]);
+    expect(out.cleared).toEqual([]);
+    expect(out.afterDelete).toEqual(["glossary"]);
+  });
+
+  it("stores batches with their revisions, newest first, and updates their status", async () => {
+    const change = (id: string, createdAt: string, status: KbChange["status"] = "proposed") => ({
+      id,
+      projectId: "p1",
+      actor: "llm",
+      reason: `Reason ${id}`,
+      sourceRef: null,
+      status,
+      createdAt,
+      decidedBy: null,
+      decidedAt: null,
+    });
+    const revision = (id: string, changeId: string): KbRevision => ({
+      id,
+      changeId,
+      pageId: "k1",
+      slug: "export",
+      titleBefore: null,
+      summaryBefore: null,
+      bodyBefore: null,
+      titleAfter: "Export",
+      summaryAfter: "s",
+      bodyAfter: "b",
+      baseVersion: 0,
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        yield* seeded;
+        const kb = yield* KnowledgeBaseRepository;
+        yield* kb.insertChange(change("c1", T0), [revision("r1", "c1"), revision("r2", "c1")]);
+        yield* kb.insertChange(change("c2", T1, "applied"), []);
+        yield* kb.setChangeStatus("c1", "accepted", "admin1", T2);
+        return {
+          got: yield* kb.getChange("c1"),
+          none: yield* kb.getChange("nope"),
+          all: (yield* kb.listChanges("p1")).map((c) => c.id),
+          applied: (yield* kb.listChanges("p1", { status: "applied" })).map((c) => c.id),
+          limited: (yield* kb.listChanges("p1", { limit: 1 })).map((c) => c.id),
+          revisions: (yield* kb.listRevisions("c1")).map((r) => r.id),
+        };
+      }),
+    );
+    expect(out.got).toMatchObject({ status: "accepted", decidedBy: "admin1", decidedAt: T2 });
+    expect(out.none).toBeNull();
+    expect(out.all).toEqual(["c2", "c1"]);
+    expect(out.applied).toEqual(["c2"]);
+    expect(out.limited).toEqual(["c2"]);
+    expect(out.revisions).toEqual(["r1", "r2"]);
+  });
+
+  it("appends to the log and lists it newest first", async () => {
+    const entry = (id: string, at: string): KbLogEntry => ({
+      id,
+      projectId: "p1",
+      at,
+      kind: "ingest",
+      pageSlug: null,
+      changeId: null,
+      summary: id,
+      actor: "llm",
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        yield* seeded;
+        const kb = yield* KnowledgeBaseRepository;
+        yield* kb.appendLog(entry("l1", T0));
+        yield* kb.appendLog(entry("l2", T1));
+        return {
+          all: (yield* kb.listLog("p1")).map((e) => e.id),
+          limited: (yield* kb.listLog("p1", 1)).map((e) => e.id),
+        };
+      }),
+    );
+    expect(out).toEqual({ all: ["l2", "l1"], limited: ["l2"] });
   });
 });

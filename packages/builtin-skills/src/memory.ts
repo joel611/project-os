@@ -16,6 +16,18 @@ next worker would otherwise have to ask people again.
 - Call \`project_sources_list\` to find the project's Drive folders, repos and channels. Match what
   the ticket asks about to a source's \`alias\` or \`description\`, then use its \`externalId\` or \`url\`.
 
+## Knowledge Base
+
+Each project also has a Knowledge Base: interlinked markdown pages that people and the Coordinator
+keep up to date from what the project decided. Start with \`kb_index\` (a catalog of pages), then
+\`kb_read\` the pages you need (\`glossary\` holds the project's own terms: use them). Use \`kb_search\`
+when you do not know the page. It is background context, like memory: verify what you rely on.
+
+To add durable knowledge, use \`kb_propose\` with whole pages: a one-line summary, a markdown body,
+\`[[slug]]\` links to related pages. A batch that only adds pages lands at once; one that rewrites
+an existing page waits for an admin to accept it, so read the page first and send its full new
+body. Prefer \`project_memory_write\` for a one-off outcome of this ticket.
+
 ## Writing
 
 Use \`project_memory_write\` (pass \`ticketId\`) only for durable outcomes:

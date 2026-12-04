@@ -1,3 +1,4 @@
+export * from "./knowledge-base/index.ts";
 export * from "./memory/index.ts";
 export * from "./org/index.ts";
 export * from "./project/index.ts";
