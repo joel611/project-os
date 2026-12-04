@@ -52,6 +52,7 @@ Each model is one `provider/model` string: the provider is everything before the
 | ---------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `DEFAULT_MODEL`        | The Coordinator's chat, and every model below that's unset | Required: the Coordinator refuses to start (Compose and Cloudflare default it to `openrouter/anthropic/claude-sonnet-4.5`) |
 | `CHANNEL_DIGEST_MODEL` | The Channel Digest                                         | `DEFAULT_MODEL`                                                                                                            |
+| `KB_MAINTAIN_MODEL`    | The [knowledge base](../knowledge-base.md) maintainer      | `DEFAULT_MODEL`                                                                                                            |
 | `SANDBOX_PI_MODEL`     | Pi in [cloud sandbox workers](../workers/cloud-sandbox.md)                       | `DEFAULT_MODEL`                                                                                                            |
 | `DECISION_MODEL`       | Classifying each message (a classifier model)              | `openrouter/typesafe/jev-1.14`, never `DEFAULT_MODEL`                                                                      |
 

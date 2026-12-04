@@ -71,6 +71,7 @@ export default defineConfig({
         items: [
           { text: "Why project-os", link: "/why" },
           { text: "How it works", link: "/how-it-works" },
+          { text: "Knowledge base", link: "/knowledge-base" },
           { text: "Quick start", link: "/guide/quick-start" },
           { text: "Configuration", link: "/guide/setup" },
           { text: "Security", link: "/security" },
