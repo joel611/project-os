@@ -141,3 +141,21 @@ export const KbProposeOutput = Schema.Struct({
   /** True when the batch was low-risk and is already in the wiki; false when it waits for an admin. */
   applied: Schema.Boolean,
 });
+
+// Dashboard
+
+/** A change batch with the pages it touched, as the Review section shows it. */
+export const KbChangeWithRevisions = Schema.Struct({
+  change: KbChange,
+  revisions: Schema.Array(KbRevision),
+});
+export type KbChangeWithRevisions = typeof KbChangeWithRevisions.Type;
+
+/** The editor's save: `expectedVersion` is the version it loaded (0 for a new page). */
+export const KbSaveInput = Schema.Struct({
+  title: Schema.NonEmptyString,
+  summary: Schema.String,
+  body: Schema.String,
+  expectedVersion: Schema.optionalKey(Schema.Int),
+});
+export type KbSaveInput = typeof KbSaveInput.Type;

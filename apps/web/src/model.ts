@@ -1,5 +1,6 @@
 import {
   type DetectedSource,
+  type KbChangeStatus,
   detectSource,
   type ProjectSourceType,
   type Run,
@@ -356,4 +357,66 @@ export const readNewChunks = async <T extends Transcript>(
   return held && from > 0 && next.fromSeq === from && !next.run.expired
     ? { ...next, events: [...held.events, ...next.events] }
     : next;
+};
+
+// Knowledge Base
+
+/** Turns `[[slug]]` into a markdown link to `#kb/slug`, which the page view opens in place. */
+export const wikiLinksToMarkdown = (body: string): string =>
+  body.replace(/\[\[([a-z0-9]+(?:-[a-z0-9]+)*)\]\]/g, "[$1](#kb/$1)");
+
+/** The slug a `#kb/slug` link points at, or null for any other href. */
+export const wikiLinkTarget = (href: string | undefined): string | null =>
+  href?.startsWith("#kb/") ? href.slice(4) : null;
+
+/** A page name for the editor's "new page" box: lowercase words joined by hyphens, or "". */
+export const toSlug = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+export type DiffLine = { readonly kind: "same" | "add" | "del"; readonly text: string };
+
+/** A line diff by longest common subsequence: what a change batch did to a page's text. */
+export const diffLines = (before: string | null, after: string): ReadonlyArray<DiffLine> => {
+  const a = before === null ? [] : before.split("\n");
+  const b = after.split("\n");
+  const table = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      table[i]![j] =
+        a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      out.push({ kind: "same", text: a[i]! });
+      i++;
+      j++;
+    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) out.push({ kind: "del", text: a[i++]! });
+    else out.push({ kind: "add", text: b[j++]! });
+  }
+  while (i < a.length) out.push({ kind: "del", text: a[i++]! });
+  while (j < b.length) out.push({ kind: "add", text: b[j++]! });
+  return out;
+};
+
+/** Who made a Knowledge Base change or last saved a page, from its actor. */
+export const kbActorLabel = (actor: string): string =>
+  actor === "llm"
+    ? "Coordinator"
+    : actor.startsWith("worker:")
+      ? `Worker ${actor.slice("worker:".length)}`
+      : "Admin";
+
+export const CHANGE_STATUS: Readonly<
+  Record<KbChangeStatus, { readonly label: string; readonly tone: Tone }>
+> = {
+  proposed: { label: "Proposed", tone: "warn" },
+  applied: { label: "Auto-applied", tone: "success" },
+  accepted: { label: "Accepted", tone: "success" },
+  rejected: { label: "Rejected", tone: "neutral" },
+  reverted: { label: "Reverted", tone: "neutral" },
 };

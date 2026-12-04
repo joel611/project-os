@@ -19,6 +19,7 @@ import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as WorkersWorkerIdRouteImport } from './routes/workers.$workerId'
 import { Route as MineTicketsTicketIdRouteImport } from './routes/mine_.tickets.$ticketId'
+import { Route as ProjectsProjectIdKnowledgeRouteImport } from './routes/projects.$projectId_.knowledge'
 import { Route as ProjectsProjectIdSettingsRouteImport } from './routes/projects.$projectId_.settings'
 import { Route as ProjectsProjectIdTicketsTicketIdRouteImport } from './routes/projects.$projectId_.tickets.$ticketId'
 
@@ -72,6 +73,12 @@ const MineTicketsTicketIdRoute = MineTicketsTicketIdRouteImport.update({
   path: '/mine/tickets/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsProjectIdKnowledgeRoute =
+  ProjectsProjectIdKnowledgeRouteImport.update({
+    id: '/projects/$projectId_/knowledge',
+    path: '/projects/$projectId/knowledge',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ProjectsProjectIdSettingsRoute =
   ProjectsProjectIdSettingsRouteImport.update({
     id: '/projects/$projectId_/settings',
@@ -96,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
+  '/projects/$projectId/knowledge': typeof ProjectsProjectIdKnowledgeRoute
   '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId/tickets/$ticketId': typeof ProjectsProjectIdTicketsTicketIdRoute
 }
@@ -110,6 +118,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
+  '/projects/$projectId/knowledge': typeof ProjectsProjectIdKnowledgeRoute
   '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId/tickets/$ticketId': typeof ProjectsProjectIdTicketsTicketIdRoute
 }
@@ -125,6 +134,7 @@ export interface FileRoutesById {
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine_/tickets/$ticketId': typeof MineTicketsTicketIdRoute
+  '/projects/$projectId_/knowledge': typeof ProjectsProjectIdKnowledgeRoute
   '/projects/$projectId_/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId_/tickets/$ticketId': typeof ProjectsProjectIdTicketsTicketIdRoute
 }
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
+    | '/projects/$projectId/knowledge'
     | '/projects/$projectId/settings'
     | '/projects/$projectId/tickets/$ticketId'
   fileRoutesByTo: FileRoutesByTo
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
+    | '/projects/$projectId/knowledge'
     | '/projects/$projectId/settings'
     | '/projects/$projectId/tickets/$ticketId'
   id:
@@ -169,6 +181,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine_/tickets/$ticketId'
+    | '/projects/$projectId_/knowledge'
     | '/projects/$projectId_/settings'
     | '/projects/$projectId_/tickets/$ticketId'
   fileRoutesById: FileRoutesById
@@ -184,6 +197,7 @@ export interface RootRouteChildren {
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   WorkersWorkerIdRoute: typeof WorkersWorkerIdRoute
   MineTicketsTicketIdRoute: typeof MineTicketsTicketIdRoute
+  ProjectsProjectIdKnowledgeRoute: typeof ProjectsProjectIdKnowledgeRoute
   ProjectsProjectIdSettingsRoute: typeof ProjectsProjectIdSettingsRoute
   ProjectsProjectIdTicketsTicketIdRoute: typeof ProjectsProjectIdTicketsTicketIdRoute
 }
@@ -260,6 +274,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MineTicketsTicketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$projectId_/knowledge': {
+      id: '/projects/$projectId_/knowledge'
+      path: '/projects/$projectId/knowledge'
+      fullPath: '/projects/$projectId/knowledge'
+      preLoaderRoute: typeof ProjectsProjectIdKnowledgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/$projectId_/settings': {
       id: '/projects/$projectId_/settings'
       path: '/projects/$projectId/settings'
@@ -288,6 +309,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   WorkersWorkerIdRoute: WorkersWorkerIdRoute,
   MineTicketsTicketIdRoute: MineTicketsTicketIdRoute,
+  ProjectsProjectIdKnowledgeRoute: ProjectsProjectIdKnowledgeRoute,
   ProjectsProjectIdSettingsRoute: ProjectsProjectIdSettingsRoute,
   ProjectsProjectIdTicketsTicketIdRoute: ProjectsProjectIdTicketsTicketIdRoute,
 }

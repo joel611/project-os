@@ -17,6 +17,7 @@ export const PERMISSION_STATEMENTS = {
   sharedAccount: ["read", "create", "delete", "assign"],
   member: ["read", "update"],
   audit: ["read"],
+  knowledge: ["read", "update"],
 } as const;
 
 export type Resource = keyof typeof PERMISSION_STATEMENTS;
