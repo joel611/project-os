@@ -65,12 +65,27 @@ export const parseLinks = (body: string): ReadonlyArray<string> => {
   }
 };
 
+/** The index is generated from the pages, so no page may take its name. */
+export const KB_INDEX_SLUG = "index";
+
+/** The page that holds the project's own rules for the maintainer. */
+export const KB_SCHEMA_SLUG = "schema";
+
 /**
  * A batch applies by itself only when it adds pages and rewrites none: nothing a person wrote
- * or an earlier ingest settled can change under them. Anything else waits for an admin.
+ * or an earlier ingest settled can change under them. Anything else waits for an admin, and so
+ * does a first `schema` page, because it steers every later maintainer run.
  */
 export const isLowRisk = (edits: ReadonlyArray<KbEdit>, existing: ReadonlySet<string>): boolean =>
-  edits.every((edit) => !existing.has(edit.slug));
+  edits.every((edit) => !existing.has(edit.slug) && edit.slug !== KB_SCHEMA_SLUG);
+
+/** Why a page name can't be used, or null when it can. */
+export const invalidSlug = (slug: string): string | null =>
+  !KB_SLUG_PATTERN.test(slug)
+    ? `"${slug}" is not a page name: use lowercase words joined by hyphens.`
+    : slug === KB_INDEX_SLUG
+      ? `"${KB_INDEX_SLUG}" is the generated index, not a page.`
+      : null;
 
 export const toIndexEntry = (page: KbPage): KbIndexEntry => ({
   slug: page.slug,

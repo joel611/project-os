@@ -48,6 +48,7 @@ describe("parseLinks / isLowRisk", () => {
   it("is low risk only when no edit touches an existing page", () => {
     expect(isLowRisk([edit("a"), edit("b")], new Set(["c"]))).toBe(true);
     expect(isLowRisk([edit("a"), edit("b")], new Set(["b"]))).toBe(false);
+    expect(isLowRisk([edit("schema")], new Set())).toBe(false);
   });
 });
 
@@ -223,6 +224,36 @@ describe("knowledge base use cases", () => {
     );
     expect(out.refused).toMatchObject({ _tag: "KbConflict", slugs: ["a"] });
     expect(out.pages).toBe(2);
+  });
+
+  it("refuses a page name that isn't a slug, or is the generated index", async () => {
+    const { run } = harness();
+    const out = await run(
+      Effect.gen(function* () {
+        const save = (slug: string) =>
+          Effect.flip(saveKbPage({ projectId: "p1", actor: "a", ...edit(slug) }));
+        return {
+          spaced: yield* save("Bad Slug"),
+          index: yield* save("index"),
+          pages: (yield* kbListPages({ projectId: "p1" })).length,
+        };
+      }),
+    );
+    expect(out.spaced).toMatchObject({ _tag: "KbEditInvalid" });
+    expect(out.index.message).toContain("generated index");
+    expect(out.pages).toBe(0);
+  });
+
+  it("refuses to revert when only a page's title was edited since", async () => {
+    const { run } = harness();
+    const out = await run(
+      Effect.gen(function* () {
+        const applied = yield* proposeKbEdits({ projectId: "p1", reason: "r", edits: [edit("a")] });
+        yield* saveKbPage({ projectId: "p1", actor: "a", ...edit("a"), title: "Renamed" });
+        return yield* Effect.flip(revertKbChange({ changeId: applied.change.id, decidedBy: "a" }));
+      }),
+    );
+    expect(out).toMatchObject({ _tag: "KbConflict", slugs: ["a"] });
   });
 
   it("saves an admin edit as its own applied batch and checks the expected version", async () => {

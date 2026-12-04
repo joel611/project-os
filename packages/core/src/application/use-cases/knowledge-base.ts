@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import {
+  invalidSlug,
   isLowRisk,
   type KbChange,
   KbChangeNotFound,
@@ -17,7 +18,7 @@ import {
 import { IdGenerator, KnowledgeBaseRepository } from "../ports/index.ts";
 import { nowIso } from "./tickets.ts";
 
-/** The actor recorded for changes an LLM (the Coordinator or a Worker) makes. */
+/** The actor recorded for changes the Coordinator's LLM makes; a Worker's batches carry its worker id. */
 export const KB_LLM_ACTOR = "llm";
 
 const nextId = Effect.flatMap(IdGenerator, (g) => g.next);
@@ -144,6 +145,8 @@ const buildChange = (input: {
   Effect.gen(function* () {
     const kb = yield* KnowledgeBaseRepository;
     const slugs = input.edits.map((e) => e.slug);
+    const bad = slugs.map(invalidSlug).find((reason) => reason !== null);
+    if (bad) return yield* new KbEditInvalid({ message: bad });
     if (new Set(slugs).size !== slugs.length) {
       return yield* new KbEditInvalid({ message: "A batch names the same page more than once." });
     }
@@ -326,7 +329,10 @@ export const revertKbChange = (input: { readonly changeId: string; readonly deci
     for (const revision of revisions) {
       const current = yield* kb.getPage(change.projectId, revision.slug);
       pages.set(revision.slug, current);
-      if (current === null || current.body !== revision.bodyAfter) edited.push(revision.slug);
+      // Applying the batch left each page at baseVersion + 1; any later save moved it on.
+      if (current === null || current.version !== revision.baseVersion + 1) {
+        edited.push(revision.slug);
+      }
     }
     if (edited.length > 0) return yield* new KbConflict({ slugs: edited });
     const at = yield* nowIso;

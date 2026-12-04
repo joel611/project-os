@@ -74,8 +74,16 @@ describe("knowledge base over MCP", () => {
     });
     expect(added).toMatchObject({
       applied: true,
-      change: { status: "applied", sourceRef: ticketId },
+      change: { status: "applied", sourceRef: ticketId, actor: box.workerId },
     });
+    // A first `schema` page steers the maintainer, so even a new one waits for an admin.
+    expect(
+      await call(box.mcp, "kb_propose", {
+        projectId,
+        reason: "Rules",
+        edits: [{ ...page, slug: "schema" }],
+      }),
+    ).toMatchObject({ applied: false });
     expect((await call(box.mcp, "kb_read", { projectId, slug: "export" })).page.body).toBe(
       "A job.",
     );
