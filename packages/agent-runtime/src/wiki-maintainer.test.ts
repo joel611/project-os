@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { makeWikiMaintainer, newModels, parseKbAnswer } from "./index.ts";
 
-const context = { projectName: "Acme", projectContext: "", schema: "", pages: [] };
+const context = { projectName: "Acme", projectContext: "", schema: "", pages: [], others: [] };
 
 const answering = (
   text: string,

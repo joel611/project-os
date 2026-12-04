@@ -50,11 +50,13 @@ export interface KbPromptContext {
   /** The project's own rules for its pages (its `schema` page); empty when it has none. */
   readonly schema: string;
   readonly pages: ReadonlyArray<KbPromptPage>;
+  /** Pages left out for size: named so the model links to them, never rewritten. */
+  readonly others?: ReadonlyArray<Omit<KbPromptPage, "body">>;
 }
 
-const pagesBlock = (pages: ReadonlyArray<KbPromptPage>) =>
+const pagesBlock = (pages: ReadonlyArray<KbPromptPage>, others: number) =>
   pages.length === 0
-    ? ["(no pages yet)"]
+    ? [others === 0 ? "(no pages yet)" : "(none shown)"]
     : pages.flatMap((p) => [`=== ${p.slug} | ${p.title} | ${p.summary}`, p.body, ""]);
 
 const contextBlock = (input: KbPromptContext) => [
@@ -65,7 +67,14 @@ const contextBlock = (input: KbPromptContext) => [
     : ["", "The project's own rules for its pages (schema):", input.schema]),
   "",
   "Current pages:",
-  ...pagesBlock(input.pages),
+  ...pagesBlock(input.pages, input.others?.length ?? 0),
+  ...(input.others && input.others.length > 0
+    ? [
+        "Other pages, not shown for size (you may link to them, never rewrite them):",
+        ...input.others.map((p) => `- ${p.slug} | ${p.title} | ${p.summary}`),
+        "",
+      ]
+    : []),
 ];
 
 export interface KbIngestInput extends KbPromptContext {

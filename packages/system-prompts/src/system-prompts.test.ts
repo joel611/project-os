@@ -330,4 +330,23 @@ describe("knowledge base maintainer", () => {
     const prompt = kbLintRequest({ ...context, projectContext: " ", schema: "", pages: [] });
     expect(prompt.split("\n")).toEqual(["Project: Acme", "", "Current pages:", "(no pages yet)"]);
   });
+
+  it("names the pages left out for size, without their bodies", () => {
+    const prompt = kbLintRequest({
+      ...context,
+      projectContext: "",
+      schema: "",
+      pages: [],
+      others: [{ slug: "billing", title: "Billing", summary: "How we bill" }],
+    });
+    expect(prompt.split("\n")).toEqual([
+      "Project: Acme",
+      "",
+      "Current pages:",
+      "(none shown)",
+      "Other pages, not shown for size (you may link to them, never rewrite them):",
+      "- billing | Billing | How we bill",
+      "",
+    ]);
+  });
 });

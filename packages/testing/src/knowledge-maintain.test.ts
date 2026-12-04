@@ -6,6 +6,7 @@ import {
   kbReadPage,
   KeyValueStore,
   MAX_BODY,
+  MAX_CONTEXT_CHARS,
   MAX_EDITS,
   maintainKnowledge,
   ProjectRepository,
@@ -77,6 +78,21 @@ describe("sanitizeEdits", () => {
       edit("a"),
       { slug: "tidy", title: "Title", summary: "one line", body: "Text." },
     ]);
+  });
+
+  it("drops a rewrite of a page the model was not shown", () => {
+    const kept = sanitizeEdits(
+      [
+        { slug: "hidden", title: "H", summary: "", body: "New." },
+        { slug: "shown", title: "S", summary: "", body: "New." },
+      ],
+      new Map([
+        ["hidden", "Old."],
+        ["shown", "Old."],
+      ]),
+      new Set(["hidden"]),
+    );
+    expect(kept.map((e) => e.slug)).toEqual(["shown"]);
   });
 
   it("keeps at most MAX_EDITS pages", () => {
@@ -226,6 +242,30 @@ describe("maintainKnowledge", () => {
     );
     expect(runs).toEqual([]);
     expect(wiki.ingests).toHaveLength(0);
+  });
+
+  it("shows glossary and decisions first and whole pages up to the size budget, naming the rest", async () => {
+    const { run, wiki } = harness();
+    await run(
+      Effect.gen(function* () {
+        const page = (slug: string, size: number) =>
+          saveKbPage({
+            projectId: "p1",
+            actor: "a",
+            slug,
+            title: slug,
+            summary: "",
+            body: "x".repeat(size),
+          });
+        yield* page("glossary", 10);
+        yield* page("big", MAX_CONTEXT_CHARS);
+        yield* page("recent", 10);
+        yield* note("Decision");
+        yield* maintainKnowledge();
+      }),
+    );
+    expect(wiki.ingests[0]!.pages.map((p) => p.slug)).toEqual(["glossary", "recent"]);
+    expect(wiki.ingests[0]!.others.map((p) => p.slug)).toEqual(["big"]);
   });
 
   it("lints a project with two pages once a week, proposing rewrites and leaving the schema out", async () => {

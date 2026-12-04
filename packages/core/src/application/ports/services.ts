@@ -294,14 +294,23 @@ export class KbMaintainerError extends Data.TaggedError("KbMaintainerError")<{
   readonly message: string;
 }> {}
 
+/** A page the maintainer is told exists but not shown: it must not rewrite it. */
+export interface KbPageRef {
+  readonly slug: string;
+  readonly title: string;
+  readonly summary: string;
+}
+
 /** What the maintainer is told about a project's Knowledge Base. */
 export interface KbMaintainerContext {
   readonly projectName: string;
   readonly projectContext: string;
   /** The project's `schema` page: its own rules for how its pages are written. Empty when unwritten. */
   readonly schema: string;
-  /** The project's pages (`schema` excluded), as they are now. */
+  /** The pages shown whole (`schema` excluded), within the prompt's size budget. */
   readonly pages: ReadonlyArray<KbPage>;
+  /** The pages left out for size, by name only. */
+  readonly others: ReadonlyArray<KbPageRef>;
 }
 
 /** The pages an LLM pass wants to add or rewrite, and why. Empty edits mean nothing to change. */

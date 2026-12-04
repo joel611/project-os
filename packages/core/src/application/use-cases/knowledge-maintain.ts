@@ -1,14 +1,16 @@
-import { KB_SLUG_PATTERN, type KbEdit, type MemoryEntry } from "@project-os/contracts";
+import { KB_SLUG_PATTERN, type KbEdit, type KbPage, type MemoryEntry } from "@project-os/contracts";
 import { Effect } from "effect";
 import type { Project } from "../../domain/project/index.ts";
 import {
   Clock,
   KeyValueStore,
+  type KbPageRef,
   KnowledgeBaseRepository,
   MemoryRepository,
   ProjectRepository,
   WikiMaintainer,
 } from "../ports/index.ts";
+import { KB_INDEX_SLUG, KB_SCHEMA_SLUG } from "../../domain/knowledge-base/index.ts";
 import { proposeKbEdits } from "./knowledge-base.ts";
 
 export interface KnowledgeMaintainConfig {
@@ -29,19 +31,22 @@ export const DEFAULT_KNOWLEDGE_MAINTAIN: KnowledgeMaintainConfig = {
 /** The most pages one pass may write, and the longest page body it may write. */
 export const MAX_EDITS = 10;
 export const MAX_BODY = 20_000;
-/** Pages sent to the model with an ingest or lint: the most recently changed ones. */
-export const MAX_CONTEXT_PAGES = 40;
-const SCHEMA_SLUG = "schema";
-/** The index is generated, never written. */
-const GENERATED_SLUG = "index";
+/**
+ * Page text sent to the model with an ingest or lint, in characters. Pages are shown whole,
+ * glossary and decisions first, then the most recently changed, until this runs out; the rest
+ * are listed by slug, title and summary only, and the model may not rewrite them.
+ */
+export const MAX_CONTEXT_CHARS = 60_000;
 
 /**
- * What the model proposed, made safe: valid slugs only (not the generated `index`), no page
- * named twice, no edit that leaves a page unchanged, bounded in number and size.
+ * What the model proposed, made safe: valid slugs only (not the generated `index` or the
+ * people's `schema`), no page named twice, no edit that leaves a page unchanged, no rewrite of a
+ * page it was not shown (`hidden`), bounded in number and size.
  */
 export const sanitizeEdits = (
   edits: ReadonlyArray<KbEdit>,
   existing: ReadonlyMap<string, string>,
+  hidden: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<KbEdit> => {
   const seen = new Set<string>();
   const kept: KbEdit[] = [];
@@ -49,8 +54,9 @@ export const sanitizeEdits = (
     const body = edit.body.trim();
     if (
       !KB_SLUG_PATTERN.test(edit.slug) ||
-      edit.slug === GENERATED_SLUG ||
-      edit.slug === SCHEMA_SLUG ||
+      edit.slug === KB_INDEX_SLUG ||
+      edit.slug === KB_SCHEMA_SLUG ||
+      hidden.has(edit.slug) ||
       seen.has(edit.slug) ||
       edit.title.trim() === "" ||
       body === "" ||
@@ -96,20 +102,34 @@ const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowM
 
     const load = Effect.gen(function* () {
       const all = yield* kb.listPages(project.id);
-      const schema = all.find((p) => p.slug === SCHEMA_SLUG)?.body ?? "";
-      const pages = all
-        .filter((p) => p.slug !== SCHEMA_SLUG)
-        .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, MAX_CONTEXT_PAGES);
-      const bodies = new Map(all.map((p) => [p.slug, p.body]));
+      const schema = all.find((p) => p.slug === KB_SCHEMA_SLUG)?.body ?? "";
+      const first = (slug: string) => (slug === "glossary" || slug === "decisions" ? 0 : 1);
+      const ordered = all
+        .filter((p) => p.slug !== KB_SCHEMA_SLUG)
+        .toSorted(
+          (a, b) => first(a.slug) - first(b.slug) || b.updatedAt.localeCompare(a.updatedAt),
+        );
+      const pages: KbPage[] = [];
+      const others: KbPageRef[] = [];
+      let budget = MAX_CONTEXT_CHARS - schema.length;
+      for (const page of ordered) {
+        if (page.body.length <= budget) {
+          pages.push(page);
+          budget -= page.body.length;
+        } else {
+          others.push({ slug: page.slug, title: page.title, summary: page.summary });
+        }
+      }
       return {
         context: {
           projectName: project.name,
           projectContext: project.customInstructions,
           schema,
           pages,
+          others,
         },
-        bodies,
+        bodies: new Map(all.map((p) => [p.slug, p.body])),
+        hidden: new Set(others.map((p) => p.slug)),
         pageCount: all.length,
       };
     });
@@ -117,9 +137,9 @@ const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowM
     let proposed = 0;
     const entries = yield* memory.listUningested(project.id, config.batchSize);
     if (entries.length > 0) {
-      const { context, bodies } = yield* load;
+      const { context, bodies, hidden } = yield* load;
       const proposal = yield* maintainer.ingest({ ...context, entries: entries.map(entrySummary) });
-      const edits = sanitizeEdits(proposal.edits, bodies);
+      const edits = sanitizeEdits(proposal.edits, bodies, hidden);
       if (edits.length > 0) {
         yield* proposeKbEdits({
           projectId: project.id,
@@ -144,10 +164,10 @@ const maintainProject = (project: Project, config: KnowledgeMaintainConfig, nowM
       entries.length === 0 &&
       (lastLint === undefined || nowMs - Date.parse(lastLint) >= config.lintEveryMs)
     ) {
-      const { context, bodies, pageCount } = yield* load;
+      const { context, bodies, hidden, pageCount } = yield* load;
       if (pageCount >= 2) {
         const proposal = yield* maintainer.lint(context);
-        const edits = sanitizeEdits(proposal.edits, bodies);
+        const edits = sanitizeEdits(proposal.edits, bodies, hidden);
         if (edits.length > 0) {
           yield* proposeKbEdits({
             projectId: project.id,
