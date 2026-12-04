@@ -1,16 +1,15 @@
 ---
 layout: home
 
-hero:
-  name: project-os
-  text: The control tower for your team's AI agents
+pitch:
+  text: The control tower for your team’s AI agents
   tagline: Questions land in chat, tickets get cleared, grounded answers come back. Engineers stay focused.
   actions:
     - theme: brand
       text: Get started
       link: /guide/quick-start
 
-features:
+facts:
   - title: Questions land once
     details: PMs and clients ask in Discord or email, so senior engineers stop paying the "quick ping" tax.
     link: /why

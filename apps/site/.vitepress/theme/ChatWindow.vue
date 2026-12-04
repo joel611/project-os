@@ -148,7 +148,7 @@ const avatar = (name: string): IconName =>
 </script>
 
 <template>
-  <section ref="root" class="chat" :class="kind">
+  <section ref="root" class="chat" :class="[kind, { js: animated }]">
     <header class="chat-head">
       <h4>{{ heading }}</h4>
       <div v-if="animated" class="ctl">
@@ -305,9 +305,9 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-xs);
   min-height: 61px;
-  padding: 8px 12px;
+  padding: var(--space-xs) var(--space-sm);
   border-bottom: 1px solid var(--vp-c-divider);
 }
 h4 {
@@ -317,15 +317,16 @@ h4 {
 }
 .ctl {
   display: flex;
-  gap: 8px;
+  gap: var(--space-xs);
 }
 button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 var(--space-sm);
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   font-size: 13px;
+  white-space: nowrap;
   color: var(--vp-c-text-1);
   cursor: pointer;
 }
@@ -344,21 +345,21 @@ ol {
 }
 .log {
   display: grid;
-  gap: 14px;
-  padding: 14px 12px 16px;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-sm) var(--space-md);
 }
 .log li {
   position: relative;
 }
 .msg {
   display: flex;
-  gap: 10px;
+  gap: var(--space-sm);
   transition:
     opacity 0.3s ease-out,
     transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* Pending messages keep their space, so the page never jumps. */
-.pending .msg {
+.js .pending .msg {
   opacity: 0;
   transform: translateY(8px);
 }
@@ -390,7 +391,7 @@ p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 6px;
+  column-gap: var(--space-xs);
   font-size: 12px;
   line-height: 1.6;
   color: var(--vp-c-text-2);
@@ -403,47 +404,23 @@ p {
   font-weight: 600;
   color: var(--who);
 }
-/* ProjectOS stands out from the people: its name is a slowly moving rainbow. */
-.role-os .meta strong,
-.to.role-os {
-  background: linear-gradient(
-    90deg,
-    hsl(350 85% 56%),
-    hsl(30 90% 50%),
-    hsl(135 65% 42%),
-    hsl(195 85% 46%),
-    hsl(265 80% 62%),
-    hsl(350 85% 56%)
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: rainbow 4s linear infinite;
-}
-@keyframes rainbow {
-  to {
-    background-position: -200% 0;
-  }
-}
 .wide .body {
   flex: 1;
 }
 .view {
-  margin-top: 6px;
+  margin-top: var(--space-xs);
 }
 .via {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2xs);
   color: var(--accent);
   font-weight: 600;
 }
 .text {
   display: inline-block;
-  margin-top: 4px;
-  padding: 8px 12px;
+  margin-top: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
   border-radius: 4px 12px 12px;
   background: var(--who-soft);
   font-size: 14px;
@@ -452,7 +429,7 @@ p {
 }
 .activity .text {
   margin: 0;
-  padding: 6px 0;
+  padding: var(--space-xs) 0;
   background: none;
   font-size: 13px;
   color: var(--vp-c-text-2);
@@ -460,8 +437,8 @@ p {
 .note {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
@@ -475,7 +452,7 @@ p {
 .log li.away {
   display: none;
 }
-.log li.wiping .msg {
+.js .log li.wiping .msg {
   opacity: 0;
   transform: translateY(-24px);
   transition-duration: 0.6s;
@@ -484,8 +461,8 @@ p {
 .skip {
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 18px 12px;
+  gap: var(--space-xs);
+  padding: var(--space-md) var(--space-sm);
   border-block: 1px dashed var(--vp-c-divider);
   text-align: center;
 }
@@ -496,11 +473,11 @@ p {
 }
 .skip p {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .months {
   display: flex;
-  gap: 6px;
+  gap: var(--space-xs);
 }
 .months i {
   width: 28px;
@@ -537,9 +514,9 @@ p {
   left: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-sm);
   max-width: 100%;
-  padding: 8px 12px;
+  padding: var(--space-xs) var(--space-sm);
   border-radius: 999px;
   background: var(--vp-c-bg-soft);
   font-size: 13px;
@@ -547,7 +524,7 @@ p {
 }
 .dots {
   display: flex;
-  gap: 3px;
+  gap: var(--space-2xs);
 }
 .dots i {
   width: 6px;
@@ -569,10 +546,6 @@ p {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .role-os .meta strong,
-  .to.role-os {
-    animation: none;
-  }
   .skip.live > svg,
   .skip.live .months i {
     animation: none;
@@ -596,19 +569,5 @@ p {
     opacity: 1;
     transform: none;
   }
-}
-</style>
-
-<style>
-/* Role colours, kept apart from the amber and blue that mark the two ways. */
-:root {
-  --role-pm: #7c3aad;
-  --role-dev: #0b7268;
-  --role-head: #b4235a;
-}
-.dark {
-  --role-pm: #c99bf0;
-  --role-dev: #5fd0c0;
-  --role-head: #f58bb4;
 }
 </style>

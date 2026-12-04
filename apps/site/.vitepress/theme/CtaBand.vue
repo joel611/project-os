@@ -4,51 +4,42 @@ import { withBase } from "vitepress";
 
 <template>
   <section class="cta-band">
-    <h2>Ready to clear your team's questions?</h2>
-    <p>Connect a channel, add a worker, and the first ticket clears itself.</p>
-    <a class="cta-button" :href="withBase('/guide/quick-start')">Get started</a>
+    <div class="hm-container band-grid">
+      <div class="words">
+        <h2>Ready to clear your team’s questions?</h2>
+        <p>Connect a channel, add a worker, and the first ticket clears itself.</p>
+      </div>
+      <a class="key" :href="withBase('/guide/quick-start')">Get started</a>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .cta-band {
-  max-width: 1152px;
-  margin: 48px auto 0;
-  padding: 48px 24px;
-  text-align: center;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg-soft);
+  padding-block: var(--section-gap-s);
+  background: var(--color-graphite);
+  color: var(--color-graphite-ink);
 }
-.cta-band h2 {
-  margin: 0;
-  border: 0;
-  padding: 0;
-  font-size: 24px;
-  line-height: 32px;
+.band-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-xl);
 }
-.cta-band p {
-  margin: 8px 0 24px;
-  color: var(--vp-c-text-2);
+.words {
+  display: grid;
+  gap: var(--space-lg);
 }
-.cta-button {
-  display: inline-block;
-  padding: 0 24px;
-  line-height: 40px;
-  border-radius: 20px;
-  font-weight: 600;
-  color: var(--vp-button-brand-text);
-  background: var(--vp-button-brand-bg);
-  text-decoration: none;
-  transition: background-color 0.25s;
+h2 {
+  max-width: 18ch;
+  color: var(--color-graphite-ink);
 }
-.cta-button:hover {
-  background: var(--vp-button-brand-hover-bg);
+p {
+  font-size: var(--text-lead);
+  color: var(--color-graphite-muted);
 }
-@media (max-width: 767px) {
-  .cta-band {
-    margin: 32px 16px 0;
-    padding: 32px 16px;
-  }
+.key {
+  --shadow-key-accent: 0 3px 0 0 var(--color-accent-edge);
 }
 </style>

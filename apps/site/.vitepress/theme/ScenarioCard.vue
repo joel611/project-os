@@ -26,10 +26,10 @@ defineProps<{
 
 <style scoped>
 .scn + .scn {
-  margin-top: 40px;
+  margin-top: var(--space-xl);
 }
 .scn-head {
-  margin-bottom: 12px;
+  margin-bottom: var(--space-sm);
 }
 .scn-head h3 {
   margin: 0;
@@ -38,10 +38,11 @@ defineProps<{
   font-size: 20px;
   line-height: 1.35;
   letter-spacing: -0.01em;
+  max-width: none;
   text-wrap: balance;
 }
 .scn-head p {
-  margin: 4px 0 0;
+  margin: var(--space-2xs) 0 0;
   font-size: 14px;
   line-height: 1.5;
   color: var(--vp-c-text-2);
@@ -50,7 +51,7 @@ defineProps<{
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: start;
-  gap: 12px;
+  gap: var(--space-sm);
 }
 @media (max-width: 760px) {
   .scn-chats {

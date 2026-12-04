@@ -1,0 +1,207 @@
+/* Hallmark · shape: Workbench · genre: modern-minimal · theme: Cobalt (deal 1/3, seed documentation-open-source-developer-4f1c·1acb89a5·2026-12-04·r0) · draw: de3f6d · redesign: full
+ * hero: Stage · nav: edge-aligned · footer: colophon block · imagery: the product · signature: the live system map over an ASCII field
+ * axes: light/grotesk-sans/cool · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: P, docs pages keep the VitePress reading layout and take only the system */
+/* Hallmark · waive 44c · hero content ends 150px above the fold at 1440, inside the 160px of gate 79 · the schematic keeps its 760 by 386 ratio on seven columns, so more height would only be padding */
+/* Hallmark · waive 26b · not a form control, no aria-disabled anywhere · the site has links, tabs and playback keys, none of which is ever disabled */
+/* Hallmark · waive 39b · docs chrome on /how-it-works, VitePress nav and outline links at 32px · reading pages are app-like chrome, not marketing controls */
+/* Hallmark · waive 59 · docs reading page /how-it-works, heading to prose gaps · a documentation article keeps reading rhythm, not 120px marketing sections */
+/* Hallmark · waive 77 · docs reading page /how-it-works, one text section beside sidebar and outline · prose measure is deliberate on documentation */
+/* Hallmark · waive 78 · docs reading page /how-it-works, h2 at 31px under a 39px title · documentation heads stay at reading scale */
+/* Hallmark · answered F19 · the fourth weight is VitePress chrome and search UI on reading pages, the site's own components stop at 600 */
+/* Hallmark · dismissed 10b · the digest draft collapses once as the memory point is saved, one small element, existing behaviour */
+/* Hallmark · answered F4 · the selected scenario tab is a pressed key on a wash, not a second filled primary; the band repeats the hero's one primary */
+/* Hallmark · reworded "The control tower for your team's AI agents" to "The control tower for your team’s AI agents" · F1 typographic apostrophe */
+/* Hallmark · reworded "Ready to clear your team's questions?" to "Ready to clear your team’s questions?" · F1 typographic apostrophe */
+/* Hallmark · dropped "project-os" hero heading · the wordmark in the nav already carries the name above the headline */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* VitePress reads these names, so docs pages and the chat demos inherit the theme. */
+:root,
+.dark {
+  --vp-font-family-base: var(--font-body);
+  --vp-font-family-mono: var(--font-outlier);
+  --vp-c-bg: var(--color-paper);
+  --vp-c-bg-alt: var(--color-paper-2);
+  --vp-c-bg-soft: var(--color-paper-2);
+  --vp-c-bg-elv: var(--color-key-face);
+  --vp-c-text-1: var(--color-ink);
+  --vp-c-text-2: var(--color-ink-2);
+  --vp-c-text-3: var(--color-muted);
+  --vp-c-divider: var(--color-rule);
+  --vp-c-gutter: var(--color-rule);
+  --vp-c-border: var(--color-rule-2);
+  --vp-c-brand-1: var(--color-accent);
+  --vp-c-brand-2: var(--color-accent-deep);
+  --vp-c-brand-3: var(--color-accent);
+  --vp-c-brand-soft: var(--color-accent-wash);
+  --vp-c-default-soft: var(--color-paper-3);
+  --vp-c-warning-1: var(--color-warning);
+  --vp-c-warning-soft: var(--color-warning-wash);
+  --vp-c-success-1: var(--color-success);
+  --vp-c-success-soft: var(--color-success-wash);
+  --vp-c-yellow-soft: var(--color-warning-wash);
+  --vp-code-block-bg: var(--color-graphite);
+  --vp-code-block-color: var(--color-graphite-ink);
+  --vp-code-block-divider-color: var(--color-graphite-2);
+  --vp-code-lang-color: var(--color-graphite-muted);
+  --vp-code-line-highlight-color: var(--color-graphite-2);
+  --vp-code-copy-code-bg: var(--color-graphite-2);
+  --vp-code-copy-code-hover-bg: var(--color-graphite-2);
+  --vp-code-copy-code-border-color: var(--color-graphite-glyph-2);
+  --vp-code-copy-code-hover-border-color: var(--color-accent-2);
+  --vp-code-copy-code-active-text: var(--color-graphite-ink);
+  --vp-code-tab-bg: var(--color-graphite);
+  --vp-code-tab-divider: var(--color-graphite-2);
+  --vp-code-tab-text-color: var(--color-graphite-muted);
+  --vp-code-tab-active-text-color: var(--color-graphite-ink);
+  --vp-code-tab-hover-text-color: var(--color-graphite-ink);
+  --vp-nav-bg-color: var(--color-paper);
+}
+
+h1,
+h2,
+h3,
+.VPNavBarTitle .title {
+  font-family: var(--font-display);
+}
+.vp-doc strong,
+.vp-doc th,
+.VPNavBarTitle .title,
+.VPSidebarItem .text,
+.custom-block-title {
+  font-weight: 600;
+}
+.vp-doc h1,
+.vp-doc h2 {
+  font-weight: 600;
+  letter-spacing: var(--tracking-display);
+}
+.vp-doc h3 {
+  font-weight: 500;
+}
+.vp-doc h1 {
+  font-size: var(--text-3xl);
+  line-height: 1.1;
+}
+.vp-doc h2 {
+  font-size: var(--text-2xl);
+  line-height: 1.15;
+}
+/* The scaffold's measures are for marketing pages; the docs column sets its own. */
+.vp-doc :is(h1, h2, h3, p) {
+  max-width: none;
+}
+.vp-doc div[class*="language-"] pre.shiki {
+  background: transparent !important;
+}
+.vp-doc a {
+  text-decoration-color: var(--color-rule-2);
+}
+.vp-doc a:hover {
+  text-decoration-color: var(--color-accent);
+}
+.vp-doc th {
+  font-family: var(--font-display);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.vp-doc div[class*="language-"] {
+  border-radius: var(--radius-card);
+}
+.vp-doc .custom-block {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+/* Chrome: one hairline, a cut search field, a quiet beta note. */
+.VPNavBar .divider-line {
+  background-color: var(--color-rule);
+}
+.VPNavBarTitle .title {
+  font-size: var(--text-lg);
+}
+.VPBadge {
+  font-family: var(--font-display);
+  border-color: var(--color-rule-2);
+}
+.VPBadge.warning {
+  background: transparent;
+  color: var(--color-muted);
+}
+@media (min-width: 48rem) {
+  .VPNavBarSearchButton {
+    border: 1px solid var(--color-muted);
+    border-radius: var(--radius-input);
+  }
+}
+.VPNavBarMenuLink,
+.VPSidebarItem .text {
+  font-family: var(--font-display);
+}
+
+/* Home */
+.VPHome {
+  margin-bottom: 0;
+}
+.VPHome .VPHomeContent {
+  max-width: var(--container);
+  margin: var(--space-2xl) auto;
+  padding-inline: var(--gutter);
+}
+.VPFooter {
+  padding-inline: var(--gutter);
+  border-top: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  color: var(--color-muted);
+}
+.VPFooter .container {
+  max-width: var(--container);
+  padding: var(--space-2xl) 0;
+  text-align: left;
+}
+.VPFooter .message {
+  font-family: var(--font-display);
+  color: var(--color-muted);
+}
+
+/* The one primary key. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--color-accent-edge);
+  border-radius: var(--radius-input);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-key-accent);
+  font: 500 var(--text-md) / 1 var(--font-display);
+  color: var(--color-accent-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out);
+}
+.key:hover {
+  transform: translateY(-1px);
+}
+.key:active {
+  transform: translateY(3px);
+  box-shadow: var(--shadow-key-press);
+}
+.key:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+@supports (corner-shape: bevel) {
+  .sysmap-frame,
+  .scenarios .tabs,
+  .vp-doc div[class*="language-"] {
+    border-radius: var(--cut-l) 4px;
+    corner-shape: bevel round;
+  }
+}
