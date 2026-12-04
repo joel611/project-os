@@ -21,7 +21,7 @@ Three pages have a fixed job:
 
 ## Editing it by hand
 
-Admins open **Knowledge** from a project's header. The page has three sections: Memory, Knowledge base and Review. The Knowledge base section is a markdown editor with a live preview, backlinks, and `[[slug]]` links that open the page in place. Saving checks the version the editor loaded, so two people editing the same page get a conflict instead of one overwriting the other.
+Admins open **Knowledge** from a project's header. The page has three sections: Memory, Knowledge base and Review. The Knowledge base section is a markdown editor with a live preview, backlinks, and `[[slug]]` links that open the page in place. Saving checks the version the editor loaded, so two people editing the same page get a conflict instead of one overwriting the other. If the page changes while you type, the editor keeps your text and tells you.
 
 Members cannot open it.
 
@@ -29,9 +29,9 @@ Members cannot open it.
 
 Every change arrives as a **change batch**: all the pages one edit touches, saved together with each page's text before and after.
 
-- A batch that only adds pages is applied at once.
+- A batch that only adds pages is applied at once, except a first `schema` page, which waits for an admin.
 - A batch that rewrites an existing page waits as _proposed_. An admin sees the diff and accepts or rejects it.
-- An applied batch can be reverted as a whole. A revert is refused if a page in it was edited since, so it never undoes someone's later work.
+- An applied batch can be reverted as a whole. A revert is refused if a page in it was saved again since, so it never undoes someone's later work.
 - An admin's own save in the editor is a one-page batch that applies at once.
 
 ## Keeping it up to date
@@ -40,8 +40,10 @@ Workers read it with `kb_index`, `kb_read` and `kb_search`, and add pages with `
 
 A project can also turn on the **maintainer** in Settings. It is off by default. Each minute the Coordinator:
 
-1. Takes the project's newest memory entries that have not been read yet, 20 at a time, oldest first, and asks the model to file what is worth keeping into pages.
+1. Takes the memory entries it has not read yet, 20 at a time, oldest first, and asks the model to file what is worth keeping into pages.
 2. When there is nothing new to read, checks the pages once a week for contradictions, stale claims, missing pages and terms the glossary says to avoid.
+
+The model sees whole pages up to about 60,000 characters, the glossary and decisions first, then the most recently changed. Other pages are named only, and it may not rewrite a page it was not shown.
 
 Turning it on also reads the memory the project already has, so there is no separate backfill. If the model fails, the entries stay unread and the Coordinator tries again after 15 minutes. The maintainer uses `KB_MAINTAIN_MODEL`, else `DEFAULT_MODEL`.
 
