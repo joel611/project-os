@@ -115,13 +115,6 @@ const readBotToken = Config.option(Config.Redacted("DISCORD_BOT_TOKEN")).pipe(
  * the next free port, and so do parallel worktrees. Each gets its own default here. Override per
  * checkout with the env var; a taken port still falls back to a free one rather than failing.
  */
-/** A stage name as a DNS label: `live_joel` -> `live-joel`. */
-const hostLabel = (stage: string) =>
-  stage
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
 const readDevPorts = Effect.gen(function* () {
   const port = (name: string, fallback: number) =>
     Config.Number(name).pipe(Config.withDefault(fallback));
@@ -163,14 +156,12 @@ export default Alchemy.Stack(
     const devPorts = yield* readDevPorts;
 
     // Custom domains: with ROOT_DOMAIN set, each service is served at
-    // `<service>-<stage>-project-os.<ROOT_DOMAIN>` (api, dashboard, gateway). The zone must
-    // already be on this Cloudflare account. Unset: workers.dev URLs, as before.
-    const stage = yield* Alchemy.Stage;
+    // `<service>-project-os.<ROOT_DOMAIN>` (api, dashboard, gateway). The zone must already be
+    // on this Cloudflare account. The names carry no stage, so only one stage may set it.
+    // Unset: workers.dev URLs.
     const rootDomain = yield* Config.option(Config.NonEmptyString("ROOT_DOMAIN"));
     const hostFor = (service: "api" | "dashboard" | "gateway") =>
-      Option.isSome(rootDomain)
-        ? `${service}-${hostLabel(stage)}-project-os.${rootDomain.value}`
-        : undefined;
+      Option.isSome(rootDomain) ? `${service}-project-os.${rootDomain.value}` : undefined;
     const hosts = {
       api: hostFor("api"),
       dashboard: hostFor("dashboard"),

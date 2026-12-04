@@ -227,7 +227,7 @@ Read by `alchemy.run.ts` on top of the values above. See [Deploy to Cloudflare](
 | Variable                   | Required | Default      | Description                                                                                 |
 | -------------------------- | -------- | ------------ | ------------------------------------------------------------------------------------------- |
 | `ALCHEMY_STAGE`            | No       | `live_$USER` | Stage to deploy when `--stage` isn't given                                                  |
-| `ROOT_DOMAIN`              | No       |              | Serve each service at `<service>-<stage>-project-os.<ROOT_DOMAIN>`. Unset: workers.dev URLs |
+| `ROOT_DOMAIN`              | No       |              | Serve each service at `<service>-project-os.<ROOT_DOMAIN>`. Set for one stage only. Unset: workers.dev URLs |
 | `CLOUDFLARE_ACCOUNT_ID`    | Yes\*    |              | \*In CI, instead of `alchemy profile` login                                                 |
 | `CLOUDFLARE_API_TOKEN`     | Yes\*    |              | \*In CI, instead of `alchemy profile` login                                                 |
 | `COORDINATOR_DEV_PORT`     | No       | `8787`       | `bun run dev:cf` port for the Coordinator                                                   |
