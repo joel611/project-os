@@ -52,7 +52,7 @@ const DRAFT = {
 
 describe("email drafts", () => {
   it("posts the draft in the ticket's thread with an Open in email link button", async () => {
-    const out = await tool("ticket_draft_reply", { ticketId, ...DRAFT });
+    const out = await tool("ticket_draft_reply", { ticketId, ...DRAFT, cc: "boss@example.com" });
 
     expect(out.openUrl).toBe(`${stack.coordinator.url}/drafts/${out.draftId}`);
     expect(stack.prompts).toHaveLength(1);
@@ -62,7 +62,10 @@ describe("email drafts", () => {
     expect(posted.embeds![0]).toMatchObject({
       title: "✉️ Re: Pricing & plans",
       description: DRAFT.body,
-      fields: [{ name: "To", value: "client@example.com" }],
+      fields: [
+        { name: "To", value: "client@example.com" },
+        { name: "Cc", value: "boss@example.com" },
+      ],
     });
     expect(posted.components[0]!.components).toEqual([
       { type: 2, style: 5, label: "Open in email", url: out.openUrl },
@@ -72,7 +75,11 @@ describe("email drafts", () => {
   });
 
   it("serves a page that opens the draft in the mail client", async () => {
-    const { openUrl } = await tool("ticket_draft_reply", { ticketId, ...DRAFT });
+    const { openUrl } = await tool("ticket_draft_reply", {
+      ticketId,
+      ...DRAFT,
+      cc: "boss@example.com",
+    });
 
     const res = await fetch(openUrl);
     expect(res.status).toBe(200);
@@ -80,8 +87,11 @@ describe("email drafts", () => {
     const html = await res.text();
     const href = html.match(/id="open" href="([^"]+)"/)![1]!.replaceAll("&amp;", "&");
     expect(
-      href.startsWith("mailto:client%40example.com?subject=Re%3A%20Pricing%20%26%20plans&body="),
+      href.startsWith(
+        "mailto:client%40example.com?cc=boss%40example.com&subject=Re%3A%20Pricing%20%26%20plans&body=",
+      ),
     ).toBe(true);
+    expect(new URL(href).searchParams.get("cc")).toBe("boss@example.com");
     const body = new URL(href).searchParams.get("body");
     expect(body).toBe(DRAFT.body.replaceAll("\n", "\r\n"));
   });

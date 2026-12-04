@@ -1,3 +1,4 @@
+import { createReplyApp } from "./reply.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { draftComponents, draftEmbed } from "./draft.ts";
 
@@ -24,5 +25,21 @@ describe("draft email message", () => {
     expect(
       draftComponents({ ...draft, openUrl: "https://x.test/drafts/1" })[0]!.components,
     ).toEqual([{ type: 2, style: 5, label: "Open in email", url: "https://x.test/drafts/1" }]);
+  });
+});
+
+describe("draft over /reply", () => {
+  const body = { channelType: "discord", channelId: "c1", content: "hi", draft };
+  const send = (app: ReturnType<typeof createReplyApp>) =>
+    app.handle(
+      new Request("http://localhost/reply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  it("answers 501 when the adapter can't post message components", async () => {
+    expect((await send(createReplyApp(async () => {}))).status).toBe(501);
   });
 });

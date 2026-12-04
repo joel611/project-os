@@ -23,7 +23,7 @@ export const draftEmbed = (draft: ReplyDraft): DiscordEmbed => ({
   description: clip(draft.body, DESCRIPTION_MAX),
   color: 0x5865f2,
   fields: [
-    { name: "To", value: clip(draft.to, FIELD_MAX) || "—", inline: true },
+    { name: "To", value: clip(draft.to, FIELD_MAX), inline: true },
     ...(draft.cc ? [{ name: "Cc", value: clip(draft.cc, FIELD_MAX), inline: true }] : []),
   ],
   footer: { text: "Draft only. Nothing has been sent." },
