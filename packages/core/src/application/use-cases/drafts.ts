@@ -41,8 +41,12 @@ export const draftMailto = (draft: Pick<EmailDraft, "to" | "cc" | "subject" | "b
 };
 
 /** Where the "Open in email" button goes; undefined when the Coordinator has no public URL. */
-export const draftOpenUrl = (base: string, id: string) =>
-  base === "" ? undefined : `${base.replace(/\/+$/, "")}/drafts/${id}`;
+export const draftOpenUrl = (base: string, id: string) => {
+  if (base === "") return undefined;
+  let end = base.length;
+  while (end > 0 && base[end - 1] === "/") end--;
+  return `${base.slice(0, end)}/drafts/${id}`;
+};
 
 /** The draft for a link; fails when it never existed or has expired. */
 export const getDraft = (id: string) =>
