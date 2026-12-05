@@ -2,6 +2,7 @@ import { cors } from "@elysiajs/cors";
 import { Elysia } from "elysia";
 import { type Access, deny, policyFor } from "./access.ts";
 import { type AssetDeps, assetRoutes } from "./assets/routes.ts";
+import { type DraftDeps, draftRoutes } from "./drafts/routes.ts";
 import { type AuthDeps, authRoutes } from "./auth/routes.ts";
 import { type ConnectDeps, connectRoutes } from "./connect/routes.ts";
 import { type EgressDeps, egressRoutes } from "./egress/routes.ts";
@@ -22,6 +23,8 @@ export interface AppDeps {
   readonly auth?: AuthDeps;
   /** Signed downloads of attached files (`/assets/*`). Omitted: not mounted. */
   readonly assets?: AssetDeps;
+  /** Links that open a Worker's draft email reply (`/drafts/*`). Omitted: not mounted. */
+  readonly drafts?: DraftDeps;
   /**
    * The credential proxy (`/egress/*`), on the MCP runtime: sandbox sessions reach GitHub,
    * Google and ClickUp through it and lose `user_token`. Omitted: off, and Workers keep
@@ -101,9 +104,10 @@ export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps
   const withAssets = deps.assets
     ? withConnect.use(assetRoutes({ ...(attachments && { attachments }), ...deps.assets }))
     : withConnect;
-  if (!deps.mcp) return withAssets;
+  const withDrafts = deps.drafts ? withAssets.use(draftRoutes(deps.drafts)) : withAssets;
+  if (!deps.mcp) return withDrafts;
   const proxy = deps.credentialProxy;
-  const withMcp = withAssets
+  const withMcp = withDrafts
     .use(
       mcpRoutes(deps.mcp, {
         credentialProxy: proxy !== undefined,

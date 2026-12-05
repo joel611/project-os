@@ -281,6 +281,22 @@ export const recordQuestionAsked = (ticketId: string, prompt: Prompt) =>
     createdAt: prompt.createdAt,
   });
 
+/** A Worker left a draft email reply for the team to open and send. */
+export const recordDraftPosted = (input: {
+  readonly ticketId: string;
+  readonly draftId: string;
+  readonly subject: string;
+  readonly createdAt: string;
+}) =>
+  record({
+    ticketId: input.ticketId,
+    type: "comment",
+    actor: "worker",
+    body: `Drafted an email reply: ${input.subject}. Nothing was sent.`,
+    payload: { draftId: input.draftId },
+    createdAt: input.createdAt,
+  });
+
 /** Someone answered a ticket's prompt; the Worker reads it as a follow-up. */
 export const recordQuestionAnswered = (input: {
   readonly ticketId: string;

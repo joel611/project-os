@@ -23,6 +23,13 @@ export interface ButtonComponent {
   label: string;
   custom_id: string;
 }
+/** A button that opens a web page. Has no custom id, so clicking it never reaches the bot. */
+export interface LinkButtonComponent {
+  type: 2;
+  style: 5;
+  label: string;
+  url: string;
+}
 export interface SelectComponent {
   type: 3;
   custom_id: string;
@@ -33,7 +40,7 @@ export interface SelectComponent {
 }
 export interface ActionRow {
   type: 1;
-  components: Array<ButtonComponent | SelectComponent>;
+  components: Array<ButtonComponent | LinkButtonComponent | SelectComponent>;
 }
 
 /**

@@ -232,11 +232,11 @@ export const createDiscord = ({
         throw new Error(`channel ${threadId ?? channelId} has no messages`);
       await channel.messages.react(messageId, emoji);
     },
-    async ({ channelId, threadId }, { content, components }) => {
+    async ({ channelId, threadId }, { content, components, embeds }) => {
       const channel = await client.channels.fetch(threadId ?? channelId);
       if (!channel?.isSendable())
         throw new Error(`channel ${threadId ?? channelId} is not sendable`);
-      const message = await channel.send({ content, components });
+      const message = await channel.send({ content, components, ...(embeds && { embeds }) });
       return { messageId: message.id };
     },
     async ({ channelId, messageId }) => {

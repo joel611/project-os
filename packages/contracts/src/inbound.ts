@@ -54,6 +54,20 @@ export type InboundMessage = typeof InboundMessage.Type;
 export const ReplyFile = Schema.Struct({ filename: Schema.String, url: Schema.String });
 export type ReplyFile = typeof ReplyFile.Type;
 
+/**
+ * An email reply the team can open in their own mail client. The Channel Adapter shows it
+ * (To, Subject, body) with a button that goes to `openUrl`; nothing is ever sent.
+ */
+export const ReplyDraft = Schema.Struct({
+  to: Schema.String,
+  cc: Schema.optionalKey(Schema.String),
+  subject: Schema.String,
+  body: Schema.String,
+  /** The page that opens the draft in the mail client. Unset: the draft is shown without a button. */
+  openUrl: Schema.optionalKey(Schema.String),
+});
+export type ReplyDraft = typeof ReplyDraft.Type;
+
 export const ReplyInstruction = Schema.Struct({
   channelType: ChannelType,
   channelId: Schema.String,
@@ -65,6 +79,8 @@ export const ReplyInstruction = Schema.Struct({
    * from a Worker or an outsider can't. Only the Coordinator's own messages set it.
    */
   pingUserIds: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Shown as a draft email with an "Open in email" button, under `content`. */
+  draft: Schema.optionalKey(ReplyDraft),
 });
 export type ReplyInstruction = typeof ReplyInstruction.Type;
 

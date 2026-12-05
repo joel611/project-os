@@ -26,6 +26,7 @@ export * from "./tickets.ts";
 export * from "./connections.ts";
 export * from "./credential-proxy.ts";
 export * from "./prompts.ts";
+export * from "./drafts.ts";
 export * from "./personal-workers.ts";
 export * from "./worker-scope.ts";
 export * from "./placement.ts";

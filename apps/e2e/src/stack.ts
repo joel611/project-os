@@ -33,6 +33,7 @@ import { forwardCommand } from "../../../packages/channel-discord/src/commands.t
 import { fakeCommand } from "../../../packages/channel-discord/src/fake.ts";
 import type { CoordinatorTarget } from "../../../packages/channel-discord/src/forward.ts";
 import type { ActionRow } from "../../../packages/channel-discord/src/prompts.ts";
+import type { DiscordEmbed } from "../../../packages/channel-discord/src/draft.ts";
 import { createReplyApp, type ReplyTarget } from "../../../packages/channel-discord/src/reply.ts";
 import { registerDevice } from "../../watcher/src/register.ts";
 import type { Git } from "../../watcher/src/git.ts";
@@ -94,6 +95,8 @@ export interface PostedPrompt {
   readonly content: string;
   /** The buttons or select menu, as sent to Discord. */
   readonly components: ActionRow[];
+  /** Embeds sent with it (a draft email). */
+  readonly embeds?: DiscordEmbed[];
   /** Message id handed back (`discord-prompt-1`, …). */
   readonly messageId: string;
 }

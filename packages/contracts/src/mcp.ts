@@ -162,5 +162,20 @@ export const TicketAskInput = Schema.Struct({
 });
 export const TicketAskOutput = Schema.Struct({ prompt: Prompt });
 
+export const TicketDraftReplyInput = Schema.Struct({
+  ticketId: Id,
+  /** Who the reply goes to: the sender's address, or a comma-separated list. */
+  to: Schema.NonEmptyString,
+  cc: Schema.optionalKey(Schema.NonEmptyString),
+  subject: Schema.NonEmptyString,
+  /** Plain text, without a signature: the mail client adds the person's own. */
+  body: Schema.NonEmptyString,
+});
+export const TicketDraftReplyOutput = Schema.Struct({
+  draftId: Id,
+  /** The page that opens the draft in the mail client; null when no public URL is configured. */
+  openUrl: Schema.NullOr(Schema.String),
+});
+
 export const TicketGetPromptInput = Schema.Struct({ promptId: Id });
 export const TicketGetPromptOutput = Schema.Struct({ prompt: Prompt });

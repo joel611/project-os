@@ -37,7 +37,7 @@ export const credentialProxyEnabled = (env: Env): boolean =>
  */
 export const coordinatorConfig = (
   input: CoordinatorConfigInput,
-): Required<Pick<AppDeps, "http" | "assets" | "corsOrigins">> &
+): Required<Pick<AppDeps, "http" | "assets" | "drafts" | "corsOrigins">> &
   Pick<AppDeps, "credentialProxy" | "experimentalMcpSkills"> => {
   const { env, run, publicUrl, admin } = input;
   const health = healthConfig(env);
@@ -70,6 +70,7 @@ export const coordinatorConfig = (
       },
     },
     assets: { run },
+    drafts: { run },
     corsOrigins: parseOrigins(env.WEB_ORIGIN),
     ...(credentialProxyEnabled(env) && { credentialProxy: {} }),
     ...(envBool("EXPERIMENTAL_MCP_SKILLS", false, env) && { experimentalMcpSkills: true }),

@@ -109,7 +109,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
 };
 
 describe("coordinator MCP server", () => {
-  it("lists the eighteen worker tools with JSON input schemas and no channel tools", async () => {
+  it("lists the nineteen worker tools with JSON input schemas and no channel tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).toSorted()).toEqual([
       "kb_index",
@@ -124,6 +124,7 @@ describe("coordinator MCP server", () => {
       "ticket_attach_file",
       "ticket_attachments",
       "ticket_claim",
+      "ticket_draft_reply",
       "ticket_get",
       "ticket_get_prompt",
       "ticket_list_assigned",

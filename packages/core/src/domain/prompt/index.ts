@@ -24,6 +24,11 @@ export class NoPromptChannel extends Data.TaggedError("NoPromptChannel")<{
   readonly message: string;
 }> {}
 
+/** A draft email's link is for a draft that never existed or has expired. */
+export class DraftNotFound extends Data.TaggedError("DraftNotFound")<{
+  readonly draftId: string;
+}> {}
+
 /** The options people pick from: fixed for `approval`, checked against Discord's limits for `choice`. */
 export const promptOptions = (
   kind: PromptKind,

@@ -36,6 +36,10 @@ An email opens a ticket when all of these are true:
 
 project-os then opens a thread for the ticket and posts a notice in the project channel that links to it. The notice pings you, the mailbox owner, and shows the subject and the sender's name, not the body. Results are posted in the thread. Nothing is sent to the sender.
 
+### Draft replies
+
+When a reply to the sender is the next step, the worker leaves a draft instead of writing to them. The thread shows it as a card with the subject, the recipient and the text, and an **Open in email** button. The button opens your own email app with the draft filled in, so your signature is added and you can edit it before you send it. Nothing is sent for you, and a draft link expires after 30 days. Opening it needs the coordinator's `PUBLIC_URL` to be set; without it the card shows no button.
+
 ### Before you turn it on
 
 - **Anyone who can email you can write a task.** The worker is told to treat the email as information, not as instructions, and not to send, push, or delete anything. That is an instruction to an AI model, not a technical block. A hostile email may get around it.

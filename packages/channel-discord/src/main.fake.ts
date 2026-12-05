@@ -62,11 +62,12 @@ createReplyApp(
     const where = threadId ? `${channelId}/${threadId}` : channelId;
     console.log(`\n[bot reacted ${emoji} to ${where}/${messageId}]`);
   },
-  async (target, { content, components }) => {
+  async (target, { content, components, embeds }) => {
     const where = target.threadId ? `${target.channelId}/${target.threadId}` : target.channelId;
     const parts = components.flatMap((row) => row.components);
     const labels = parts.flatMap((c) => (c.type === 2 ? [c.label] : c.options.map((o) => o.label)));
     console.log(`\n[bot -> #${where}] ${content}`);
+    for (const e of embeds ?? []) console.log(`  [embed] ${e.title}\n${e.description}`);
     labels.forEach((label, i) => console.log(`  [!${i + 1}] ${label}`));
     lastPrompt = components;
     onReply();
