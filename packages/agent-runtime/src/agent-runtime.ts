@@ -5,6 +5,7 @@ import {
   type Conversation,
   type ConversationId,
   createRegistry,
+  DEFAULT_COMPACTION_POLICY,
   defineDoc,
   defineExtension,
   Harness,
@@ -55,11 +56,29 @@ const fail = (e: unknown) =>
 const ADMIN_PREFIX = "admin:";
 const SIDEKICK_PREFIX = "sidekick:";
 
+/** Any key that is not `admin:*` or `sidekick:*` is a project session. */
+const kindOf = (key: string): "project" | "admin" | "sidekick" =>
+  key.startsWith(SIDEKICK_PREFIX) ? "sidekick" : key.startsWith(ADMIN_PREFIX) ? "admin" : "project";
+
+const INSTRUCTIONS = {
+  project: PROJECT_SESSION_INSTRUCTIONS,
+  admin: ADMIN_SESSION_INSTRUCTIONS,
+  sidekick: SIDEKICK_INSTRUCTIONS,
+};
+
+/**
+ * Admin and Sidekick history is compacted before it passes this many tokens, instead of near
+ * the model's window (1M for Claude Sonnet 4.5 on OpenRouter, billed double above 200k).
+ */
+const HISTORY_TOKENS = 64_000;
+
 /**
  * Pi Durable behind the `AgentRuntime` and `Sidekick` ports, on one Harness. One conversation
  * per session key, submissions keyed by `requestId`, resumed on open. Admin sessions get the
  * Coordinator action tools, `sidekick:<ticketId>` sessions the read-only Drive and GitHub
  * tools; project sessions get none (replies leave through `ChannelGateway`, never through Pi).
+ * A project prompt carries the ticket facts it is answered from, so each one starts a new
+ * context; admin and Sidekick sessions are dialogues and keep theirs, compacted.
  */
 export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
   Layer.effectContext(
@@ -78,6 +97,13 @@ export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
       });
       registry.install(sidekickExtension);
       registry.install(admin);
+      // Compaction starts `reserveTokens` below the window, so reserve all but HISTORY_TOKENS.
+      const window =
+        options.models.getModel(options.model.provider, options.model.modelId)?.contextWindow ?? 0;
+      const reserveTokens = Math.max(
+        DEFAULT_COMPACTION_POLICY.reserveTokens,
+        window - HISTORY_TOKENS,
+      );
 
       const harness = yield* Effect.acquireRelease(
         Effect.tryPromise({
@@ -87,6 +113,7 @@ export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
               {
                 models: options.models,
                 registry,
+                settings: { compaction: { reserveTokens } },
                 ...(options.telemetry ? { telemetry: options.telemetry } : {}),
               },
               context,
@@ -100,17 +127,14 @@ export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
       );
 
       const agentFor = (key: string) => {
-        const extensions = key.startsWith(SIDEKICK_PREFIX)
-          ? [sidekickExtension]
-          : key.startsWith(ADMIN_PREFIX) && adminExtension
-            ? [adminExtension]
-            : [admin];
-        const instructions = key.startsWith(SIDEKICK_PREFIX)
-          ? SIDEKICK_INSTRUCTIONS
-          : key.startsWith(ADMIN_PREFIX)
-            ? ADMIN_SESSION_INSTRUCTIONS
-            : PROJECT_SESSION_INSTRUCTIONS;
-        return { model: options.model, extensions, instructions };
+        const kind = kindOf(key);
+        const extensions =
+          kind === "sidekick"
+            ? [sidekickExtension]
+            : kind === "admin" && adminExtension
+              ? [adminExtension]
+              : [admin];
+        return { model: options.model, extensions, instructions: INSTRUCTIONS[kind] };
       };
 
       // Serialise lookups so two first messages for one session do not create two conversations.
@@ -151,6 +175,8 @@ export const makeAgentRuntime = (options: AgentRuntimeOptions) =>
         const conversationKey = String(conversation.id);
         if (tokens) tokenSources.set(conversationKey, tokens);
         try {
+          // Same conversation, so a re-delivered `requestId` still finds its first answer.
+          if (kindOf(input.sessionId) === "project") await conversation.reset(undefined, context);
           const submission = await conversation.submit(
             {
               type: "input",
