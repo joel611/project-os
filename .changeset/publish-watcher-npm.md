@@ -1,5 +1,4 @@
 ---
-"@project-os/watcher": minor
 "@project-os/contracts": minor
 "@project-os/system-prompts": minor
 "@project-os/config": minor
