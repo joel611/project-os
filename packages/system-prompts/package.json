@@ -1,9 +1,22 @@
 {
   "name": "@project-os/system-prompts",
   "version": "0.0.0",
-  "private": true,
+  "description": "Project OS agent system prompts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joel611/project-os.git",
+    "directory": "packages/system-prompts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts"
+  ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
