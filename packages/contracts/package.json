@@ -1,10 +1,23 @@
 {
   "name": "@project-os/contracts",
   "version": "0.0.0",
-  "private": true,
+  "description": "Shared Project OS wire contracts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joel611/project-os.git",
+    "directory": "packages/contracts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts"
+  ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "effect": "4.1.2"
