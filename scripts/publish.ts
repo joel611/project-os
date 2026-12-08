@@ -53,9 +53,7 @@ for (const dir of dirs.sort()) {
     continue;
   }
   console.log(`${dryRun ? "dry-run " : ""}publish ${spec}`);
-  await (dryRun
-    ? $`bun publish --access public --dry-run`.cwd(dir)
-    : $`bun publish --access public`.cwd(dir));
+  await (dryRun ? $`bun pm pack --dry-run`.cwd(dir) : $`bun publish --access public`.cwd(dir));
   published++;
 }
 console.log(`done: ${published} package(s) ${dryRun ? "would be " : ""}published`);
