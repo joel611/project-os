@@ -11,7 +11,6 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
-  id-token: write
 
 jobs:
   release:
@@ -25,7 +24,8 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       # With pending changesets: opens/updates the "chore: version packages" PR.
-      # Without (i.e. that PR was just merged): runs the publish script.
+      # Without (i.e. that PR was just merged): tags the release and opens GitHub releases.
+      # npm publishing is manual: `bun run publish:npm` from a checkout of the tag.
       - uses: changesets/action@v2
         with:
           version-script: bun run version-packages
@@ -34,5 +34,4 @@ jobs:
           pr-title: "chore: version packages"
           create-github-releases: true
         env:
-          NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

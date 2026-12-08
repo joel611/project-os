@@ -31,7 +31,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web --noEmit && tsc -p apps/cloudflare-sandbox --noEmit && tsc -p apps/discord-gateway --noEmit",
     "changeset": "changeset",
     "version-packages": "changeset version && bun install",
-    "release": "bun scripts/release.ts"
+    "release": "bun scripts/release.ts",
+    "publish:npm": "bun scripts/publish.ts"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
