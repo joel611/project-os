@@ -40,8 +40,8 @@ const access: Access = {
     },
   personOf: async () => undefined,
 };
-const mcpRoutes = (rt: typeof runtime, options: Parameters<typeof mcpRoutesWith>[2] = {}) =>
-  mcpRoutesWith(rt, access, options);
+const mcpRoutes = (rt: typeof runtime, ...rest: [options?: Parameters<typeof mcpRoutesWith>[2]]) =>
+  mcpRoutesWith(rt, access, ...rest);
 let dir: string;
 let runtime: ManagedRuntime.ManagedRuntime<any, never>;
 let client: Client;
@@ -96,6 +96,22 @@ const seed = Effect.gen(function* () {
     isDefaultResponse: false,
     config: {},
     status: "active",
+    connectedBy: null,
+    createdAt: T0,
+    updatedAt: T0,
+  });
+  yield* (yield* ProjectSourceRepository).insert({
+    id: "s2",
+    projectId: "p1",
+    type: "github_repo",
+    externalId: "acme/retired",
+    name: "acme/retired",
+    alias: "retired",
+    description: null,
+    direction: "inbound",
+    isDefaultResponse: false,
+    config: {},
+    status: "disabled",
     connectedBy: null,
     createdAt: T0,
     updatedAt: T0,
@@ -317,6 +333,13 @@ describe("coordinator MCP server", () => {
       arguments: { remoteUrl: "https://github.com/acme/other" },
     })) as { structuredContent: unknown };
     expect(none.structuredContent).toEqual({ project: null });
+    for (const remoteUrl of ["not a repo", "https://github.com/acme/retired"]) {
+      const unmatched = (await person.callTool({
+        name: "project_for_repo",
+        arguments: { remoteUrl },
+      })) as { structuredContent: unknown };
+      expect(unmatched.structuredContent).toEqual({ project: null });
+    }
     const index = (await person.callTool({
       name: "kb_index",
       arguments: { projectId: "p1" },
@@ -327,6 +350,28 @@ describe("coordinator MCP server", () => {
       arguments: { ticketId: "t1" },
     })) as { isError?: boolean; content: { text: string }[] };
     expect(ticket.content[0]!.text).toContain("UnknownTool");
+  });
+
+  it("records a person as the actor of what they propose, and links no ticket", async () => {
+    const person = await connect("admin-session");
+    const propose = (extra: Record<string, unknown>) =>
+      person.callTool({
+        name: "kb_propose",
+        arguments: {
+          projectId: "p1",
+          reason: "Export is a job",
+          edits: [{ slug: "export", title: "Export", summary: "How export works", body: "A job." }],
+          ...extra,
+        },
+      }) as Promise<{ isError?: boolean; structuredContent?: any; content: { text: string }[] }>;
+    const linked = await propose({ ticketId: "t1" });
+    expect(linked.isError).toBe(true);
+    expect(JSON.parse(linked.content[0]!.text)._tag).toBe("WorkerUnauthorized");
+    const added = await propose({});
+    expect(added.structuredContent).toMatchObject({
+      applied: true,
+      change: { actor: "person:u-admin" },
+    });
   });
 
   it("refuses a person whose role has no knowledge grant, and non-dashboard callers", async () => {

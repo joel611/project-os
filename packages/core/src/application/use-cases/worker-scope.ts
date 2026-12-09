@@ -22,7 +22,7 @@ export const guardProjectAccess = (
       if (!allows(ROLE_GRANTS[caller.role], "knowledge", action)) {
         return yield* new WorkerUnauthorized({
           workerId: caller.id,
-          message: `Your role may not ${action === "read" ? "read" : "change"} project knowledge.`,
+          message: `Your role has no ${action} access to project knowledge.`,
         });
       }
       if (ticketId !== undefined) {
@@ -60,10 +60,9 @@ export const projectForRepo = (input: { readonly remoteUrl: string }) =>
     if (repo === null) return { project: null };
     const source = yield* (yield* ProjectSourceRepository).findByExternal("github_repo", repo);
     if (source === undefined || source.status !== "active") return { project: null };
-    const project = yield* (yield* ProjectRepository).get(source.projectId).pipe(Effect.option);
-    return {
-      project: project._tag === "Some" ? { id: project.value.id, name: project.value.name } : null,
-    };
+    // A source's project always exists.
+    const { id, name } = yield* (yield* ProjectRepository).get(source.projectId);
+    return { project: { id, name } };
   });
 
 /** MCP guard for `ticket_get_prompt`: a prompt asked on a ticket, read only by who reaches it. */
