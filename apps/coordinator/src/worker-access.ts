@@ -1,6 +1,6 @@
-import { authenticateCaller, type McpCaller } from "@project-os/core";
+import { authenticateCaller, type McpCaller, type McpPrincipal } from "@project-os/core";
 import { Effect } from "effect";
-import { bearerToken } from "./access.ts";
+import { type Access, bearerToken } from "./access.ts";
 import type { McpRuntime } from "./mcp/server.ts";
 import type { McpServices } from "./mcp/tools.ts";
 
@@ -36,6 +36,31 @@ const workerCaller = (runtime: McpRuntime, request: Request): Promise<McpCaller 
   return found;
 };
 
+const seenPrincipal = new WeakMap<Request, Promise<McpPrincipal | undefined>>();
+
+/**
+ * Who `/mcp` admits: a Worker by its device secret or sandbox token (tried first), else a
+ * dashboard user signed in with Google, who is a person. Members and outsiders are refused.
+ */
+const mcpCaller = (
+  runtime: McpRuntime,
+  access: Access,
+  request: Request,
+): Promise<McpPrincipal | undefined> => {
+  let found = seenPrincipal.get(request);
+  if (!found) {
+    found = workerCaller(runtime, request).then(async (worker) => {
+      if (worker) return worker;
+      const caller = await access.caller(request);
+      return caller.kind === "user"
+        ? ({ id: caller.userId, kind: "person", role: caller.role } satisfies McpPrincipal)
+        : undefined;
+    });
+    seenPrincipal.set(request, found);
+  }
+  return found;
+};
+
 const unauthorized = () => ({
   error: "Unauthorized",
   message: "Send your MCP token as a Bearer token.",
@@ -55,6 +80,26 @@ const refusal = ({ route, set }: WorkerRequest) => {
  */
 export const refuseNonWorker = async (runtime: McpRuntime | undefined, context: WorkerRequest) =>
   runtime && (await workerCaller(runtime, context.request)) ? undefined : refusal(context);
+
+/** `/mcp`'s guard: like `refuseNonWorker`, but a signed-in dashboard user is admitted too. */
+export const refuseNonMcp = async (
+  runtime: McpRuntime | undefined,
+  access: Access,
+  context: WorkerRequest,
+) =>
+  runtime && (await mcpCaller(runtime, access, context.request)) ? undefined : refusal(context);
+
+/** `/mcp`'s handler: `handle` runs for a Worker or a signed-in person, and is given who. */
+export const asMcpCaller =
+  <Context extends WorkerRequest, Result>(
+    runtime: McpRuntime,
+    access: Access,
+    handle: (context: Context, caller: McpPrincipal) => Result,
+  ) =>
+  async (context: Context) => {
+    const caller = await mcpCaller(runtime, access, context.request);
+    return caller ? handle(context, caller) : refusal(context);
+  };
 
 /** A `worker` route's handler: `handle` runs only for a valid Worker, and is given who it is. */
 export const asWorker =

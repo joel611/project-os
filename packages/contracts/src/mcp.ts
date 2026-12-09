@@ -123,6 +123,12 @@ export const ProjectSourcesListOutput = Schema.Struct({
   sources: Schema.Array(ProjectSourceSummary),
 });
 
+/** A developer's coding agent reads `git remote get-url origin` and passes it here. */
+export const ProjectForRepoInput = Schema.Struct({ remoteUrl: Schema.String });
+export const ProjectForRepoOutput = Schema.Struct({
+  project: Schema.NullOr(Schema.Struct({ id: Id, name: Schema.String })),
+});
+
 export const WorkerHeartbeatInput = Schema.Struct({
   workerId: Id,
   workerType: WorkerType,

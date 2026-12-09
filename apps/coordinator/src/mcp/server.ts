@@ -11,7 +11,8 @@ import {
 import { skillEntry, findSkill, parseSkillUri } from "@project-os/builtin-skills";
 import { Effect, Schema, type ManagedRuntime } from "effect";
 import { Elysia } from "elysia";
-import { asWorker } from "../worker-access.ts";
+import type { Access } from "../access.ts";
+import { asMcpCaller } from "../worker-access.ts";
 import {
   listSkillEntries,
   makeSkillTools,
@@ -119,10 +120,12 @@ export const makeMcpServer = (
 /**
  * Elysia plugin: streamable HTTP MCP at `/mcp`, stateless (a fresh server + transport per request,
  * JSON responses). Every caller sends a Bearer token: a registered device its secret, a sandbox
- * session the token it was launched with. No token, or an unknown one, is refused outright.
+ * session the token it was launched with, a developer their Google sign-in session (a person,
+ * who gets only the knowledge tools). No token, or an unknown one, is refused outright.
  */
 export const mcpRoutes = (
   runtime: McpRuntime,
+  access: Access,
   options: {
     /** The credential proxy is on: sandbox sessions get no `user_token`. */
     readonly credentialProxy?: boolean;
@@ -132,7 +135,7 @@ export const mcpRoutes = (
 ) =>
   new Elysia({ name: "mcp" }).all(
     "/mcp",
-    asWorker(runtime, async ({ request }, caller) => {
+    asMcpCaller(runtime, access, async ({ request }, caller) => {
       // Omitting sessionIdGenerator selects stateless mode.
       const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
       const userToken = !(options.credentialProxy && caller.kind === "sandbox");

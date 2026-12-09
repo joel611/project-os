@@ -22,11 +22,12 @@ import {
   kbIndex,
   kbReadPage,
   kbSearch,
+  projectForRepo,
   proposeKbEdits,
   listAssigned,
   listProjectSources,
   listTicketAttachments,
-  type McpCaller,
+  type McpPrincipal,
   MemoryRepository,
   ProjectRepository,
   ProjectSourceRepository,
@@ -110,13 +111,25 @@ export const define = <I extends Schema.Constraint, O extends Schema.Constraint,
     ) as Effect.Effect<unknown, ToolFailure, R>,
 });
 
+/** What a developer's own coding agent may call (issue #218). */
+const PERSON_TOOLS: ReadonlySet<string> = new Set([
+  "kb_index",
+  "kb_read",
+  "kb_search",
+  "kb_propose",
+  "project_memory_read",
+  "project_memory_write",
+  "project_sources_list",
+  "project_for_repo",
+]);
+
 /**
  * Worker-facing tool surface (apps/site/reference/architecture.md section 3.2). No channel tools.
  * `caller` is the worker the Bearer token belongs to: it acts only as itself and reaches only
  * the tickets assigned to it, and the projects where it holds an unfinished one.
  */
 export const makeTools = (
-  caller: McpCaller,
+  caller: McpPrincipal,
   options: {
     /** Offer `user_token`. Off for sandbox sessions while the credential proxy is on. */
     readonly userToken: boolean;
@@ -126,6 +139,8 @@ export const makeTools = (
   const onTicket = (i: { readonly ticketId: string }) => guardTicketAccess(i.ticketId, caller);
   const onProject = (i: { readonly projectId: string; readonly ticketId?: string }) =>
     guardProjectAccess(i.projectId, caller, i.ticketId);
+  const changesProject = (i: { readonly projectId: string; readonly ticketId?: string }) =>
+    guardProjectAccess(i.projectId, caller, i.ticketId, "update");
   const tools = [
     define({
       name: "ticket_list_assigned",
@@ -254,7 +269,7 @@ export const makeTools = (
         "paths and test commands/counts on the ticket, not in memory. Retain essential unresolved caveats.",
       input: C.ProjectMemoryWriteInput,
       output: C.ProjectMemoryWriteOutput,
-      guard: onProject,
+      guard: changesProject,
       run: (i) => Effect.map(writeMemory(i), (entry) => ({ entry })),
     }),
     define({
@@ -294,11 +309,11 @@ export const makeTools = (
         "kb_read first and send its whole new body. Keep it factual and link sources; never include secrets.",
       input: C.KbProposeInput,
       output: C.KbProposeOutput,
-      guard: onProject,
+      guard: changesProject,
       run: (i) =>
         proposeKbEdits({
           projectId: i.projectId,
-          actor: `worker:${caller.id}`,
+          actor: caller.kind === "person" ? `person:${caller.id}` : `worker:${caller.id}`,
           reason: i.reason,
           edits: i.edits,
           ...(i.ticketId === undefined ? {} : { sourceRef: i.ticketId }),
@@ -314,6 +329,15 @@ export const makeTools = (
       output: C.ProjectSourcesListOutput,
       guard: onProject,
       run: (i) => Effect.map(listProjectSources(i), (sources) => ({ sources })),
+    }),
+    define({
+      name: "project_for_repo",
+      description:
+        "Find the project a git repo belongs to. Pass the repo's remote URL (`git remote get-url origin`); " +
+        "returns the project id and name, or null when no project has linked that repo.",
+      input: C.ProjectForRepoInput,
+      output: C.ProjectForRepoOutput,
+      run: projectForRepo,
     }),
     define({
       name: "user_token",
@@ -339,5 +363,9 @@ export const makeTools = (
       run: (i) => Effect.map(heartbeat(i), (w) => ({ lastSeenAt: w.lastSeenAt })),
     }),
   ];
-  return options.userToken ? tools : tools.filter((t) => t.name !== "user_token");
+  // A person's credential decides the tool set: knowledge only, no ticket or worker tools.
+  if (caller.kind === "person") return tools.filter((t) => PERSON_TOOLS.has(t.name));
+  return (options.userToken ? tools : tools.filter((t) => t.name !== "user_token")).filter(
+    (t) => t.name !== "project_for_repo",
+  );
 };

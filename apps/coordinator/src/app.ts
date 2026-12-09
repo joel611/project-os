@@ -10,7 +10,7 @@ import { httpRoutes, type HttpDeps } from "./http/routes.ts";
 import { mcpRoutes, type McpRuntime } from "./mcp/server.ts";
 import { runRoutes } from "./runs/routes.ts";
 import { skillRoutes } from "./skills/routes.ts";
-import { refuseNonWorker } from "./worker-access.ts";
+import { refuseNonMcp, refuseNonWorker } from "./worker-access.ts";
 
 export interface AppDeps {
   /** Who is calling; every route but the public ones and /mcp is refused without someone. */
@@ -65,7 +65,10 @@ export const parseOrigins = (raw: string | undefined): ReadonlyArray<string> =>
 export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps: AppDeps) => {
   const base = new Elysia(options).onBeforeHandle(async ({ request, route, set }) => {
     if (policyFor(request.method, route) === "worker") {
-      return refuseNonWorker(deps.mcp, { request, route, set });
+      const context = { request, route, set };
+      return route === "/mcp"
+        ? refuseNonMcp(deps.mcp, deps.access, context)
+        : refuseNonWorker(deps.mcp, context);
     }
     const denied = await deny(deps.access, request, route);
     if (!denied) return;
@@ -109,7 +112,7 @@ export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps
   const proxy = deps.credentialProxy;
   const withMcp = withDrafts
     .use(
-      mcpRoutes(deps.mcp, {
+      mcpRoutes(deps.mcp, deps.access, {
         credentialProxy: proxy !== undefined,
         ...(deps.experimentalMcpSkills && { experimentalSkills: true }),
       }),

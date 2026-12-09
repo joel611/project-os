@@ -8,6 +8,7 @@ import { LocalLive, openLocalDb } from "@project-os/infra-local";
 import {
   issueSandboxToken,
   ProjectRepository,
+  ProjectSourceRepository,
   sha256Hex,
   TicketRepository,
   WorkerRepository,
@@ -16,10 +17,31 @@ import { Effect, Layer, ManagedRuntime } from "effect";
 import { Elysia } from "elysia";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { mcpRoutes } from "./server.ts";
+import type { Access, Caller } from "../access.ts";
+import { mcpRoutes as mcpRoutesWith } from "./server.ts";
 import { toFailure } from "./tools.ts";
 
 const T0 = "2026-11-04T00:00:00.000Z";
+
+/** Google sessions by Bearer token: a dashboard admin, a dashboard member, a channel member. */
+const sessions: Record<string, Caller> = {
+  "admin-session": { kind: "user", userId: "u-admin", name: "Ada", role: "admin" },
+  "member-session": { kind: "user", userId: "u-dev", name: "Dev", role: "member" },
+  "channel-session": {
+    kind: "member",
+    userId: "u-chan",
+    person: { channelType: "discord", id: "9" },
+  },
+};
+const access: Access = {
+  caller: async (request) =>
+    sessions[request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? ""] ?? {
+      kind: "anonymous",
+    },
+  personOf: async () => undefined,
+};
+const mcpRoutes = (rt: typeof runtime, options: Parameters<typeof mcpRoutesWith>[2] = {}) =>
+  mcpRoutesWith(rt, access, options);
 let dir: string;
 let runtime: ManagedRuntime.ManagedRuntime<any, never>;
 let client: Client;
@@ -62,6 +84,22 @@ const seed = Effect.gen(function* () {
     updatedAt: T0,
   });
   yield* tickets.assign("t1", { workerType: "local", workerId: "w1" }, T0);
+  yield* (yield* ProjectSourceRepository).insert({
+    id: "s1",
+    projectId: "p1",
+    type: "github_repo",
+    externalId: "acme/widgets",
+    name: "acme/widgets",
+    alias: "widgets",
+    description: null,
+    direction: "inbound",
+    isDefaultResponse: false,
+    config: {},
+    status: "active",
+    connectedBy: null,
+    createdAt: T0,
+    updatedAt: T0,
+  });
 });
 
 beforeEach(async () => {
@@ -254,6 +292,57 @@ describe("coordinator MCP server", () => {
   it("refuses a caller without a token or with an unknown one", async () => {
     await expect(connect()).rejects.toThrow(/Unauthorized/);
     await expect(connect("not-a-token")).rejects.toThrow(/Unauthorized/);
+  });
+
+  it("admits a signed-in dashboard user as a person with the knowledge tools only", async () => {
+    const person = await connect("admin-session");
+    const names = (await person.listTools()).tools.map((t) => t.name).toSorted();
+    expect(names).toEqual([
+      "kb_index",
+      "kb_propose",
+      "kb_read",
+      "kb_search",
+      "project_for_repo",
+      "project_memory_read",
+      "project_memory_write",
+      "project_sources_list",
+    ]);
+    const found = (await person.callTool({
+      name: "project_for_repo",
+      arguments: { remoteUrl: "git@github.com:Acme/Widgets.git" },
+    })) as { structuredContent: unknown };
+    expect(found.structuredContent).toEqual({ project: { id: "p1", name: "P" } });
+    const none = (await person.callTool({
+      name: "project_for_repo",
+      arguments: { remoteUrl: "https://github.com/acme/other" },
+    })) as { structuredContent: unknown };
+    expect(none.structuredContent).toEqual({ project: null });
+    const index = (await person.callTool({
+      name: "kb_index",
+      arguments: { projectId: "p1" },
+    })) as { isError?: boolean };
+    expect(index.isError).toBeUndefined();
+    const ticket = (await person.callTool({
+      name: "ticket_get",
+      arguments: { ticketId: "t1" },
+    })) as { isError?: boolean; content: { text: string }[] };
+    expect(ticket.content[0]!.text).toContain("UnknownTool");
+  });
+
+  it("refuses a person whose role has no knowledge grant, and non-dashboard callers", async () => {
+    const dev = await connect("member-session");
+    const read = (await dev.callTool({
+      name: "kb_index",
+      arguments: { projectId: "p1" },
+    })) as { isError?: boolean; content: { text: string }[] };
+    expect(read.isError).toBe(true);
+    expect(JSON.parse(read.content[0]!.text)._tag).toBe("WorkerUnauthorized");
+    await expect(connect("channel-session")).rejects.toThrow(/Unauthorized/);
+  });
+
+  it("gives Workers no project_for_repo", async () => {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).not.toContain("project_for_repo");
   });
 
   it("keeps a worker to its own id and its own tickets", async () => {

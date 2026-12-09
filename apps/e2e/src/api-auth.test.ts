@@ -120,10 +120,19 @@ describe("MCP", () => {
       body: { jsonrpc: "2.0", id: 1, method: "tools/list" },
     });
 
-  it("refuses a caller without a token, or with a dashboard session", async () => {
+  it("refuses a caller without a token or with the service token", async () => {
     expect((await listTools()).status).toBe(401);
-    expect((await listTools(stack.operatorToken)).status).toBe(401);
     expect((await listTools(SERVICE_TOKEN)).status).toBe(401);
+  });
+
+  it("admits a dashboard session as a person with only the knowledge tools", async () => {
+    const person = await stack.worker(stack.operatorToken);
+    const names = (await person.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("project_for_repo");
+    expect(names).toContain("kb_index");
+    expect(names.filter((n: string) => n.startsWith("ticket_"))).toEqual([]);
+    expect(names).not.toContain("user_token");
+    expect(names).not.toContain("worker_heartbeat");
   });
 
   it("keeps a sandbox token to its own worker id and tickets", async () => {
