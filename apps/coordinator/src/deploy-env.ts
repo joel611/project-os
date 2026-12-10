@@ -40,6 +40,7 @@ export const optionalVars = [
   "PUBLIC_URL",
   "ADMIN_EMAILS",
   "GOOGLE_ALLOWED_DOMAINS",
+  "MCP_OAUTH",
   "GOOGLE_CLIENT_ID",
   "GITHUB_CLIENT_ID",
   "CLICKUP_CLIENT_ID",

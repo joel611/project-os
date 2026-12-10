@@ -7,7 +7,9 @@ import { authPlugins } from "./src/auth-options.ts";
  * It only reads the options to pick tables and columns, so the database is never queried.
  */
 export const auth = betterAuth({
+  baseURL: "https://coordinator.example",
   database: drizzleAdapter({} as never, { provider: "sqlite" }),
   emailAndPassword: { enabled: true },
-  plugins: authPlugins([]),
+  // Both registration methods are on so the generated schema has every OAuth table.
+  plugins: authPlugins([], { method: "cimd", baseURL: "https://coordinator.example" }),
 });

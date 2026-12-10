@@ -15,6 +15,8 @@ export const browse = async (
   seed?: { url: string; setCookies: ReadonlyArray<string> },
   /** Method of the first request; redirects after it are followed with GET. */
   method = "GET",
+  /** Stops at (without fetching) the first redirect to a URL this accepts: an app's callback. */
+  stopAt: (url: string) => boolean = () => false,
 ) => {
   const jar = new Map<string, Map<string, string>>();
   if (seed) {
@@ -23,7 +25,11 @@ export const browse = async (
     jar.set(new URL(seed.url).host, cookies);
   }
   let url = start;
+  /** The `Cookie` header the browser would send to `target`. */
+  const cookie = (target: string) =>
+    [...(jar.get(new URL(target).host) ?? [])].map(([k, v]) => `${k}=${v}`).join("; ");
   for (let hop = 0; hop < 10; hop++) {
+    if (hop > 0 && stopAt(url)) return { url, status: 0, body: "", cookie };
     const host = new URL(url).host;
     const cookies = jar.get(host) ?? new Map<string, string>();
     const res = await fetch(url, {
@@ -35,7 +41,7 @@ export const browse = async (
     jar.set(host, cookies);
     const location = res.headers.get("location");
     if (res.status < 300 || res.status >= 400 || !location) {
-      return { url, status: res.status, body: await res.text() };
+      return { url, status: res.status, body: await res.text(), cookie };
     }
     url = new URL(location, url).toString();
   }

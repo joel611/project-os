@@ -51,8 +51,9 @@ const mcpCaller = (
   if (!found) {
     found = workerCaller(runtime, request).then(async (worker) => {
       if (worker) return worker;
-      const caller = await access.caller(request);
-      return caller.kind === "user"
+      const session = await access.caller(request);
+      const caller = session.kind === "user" ? session : await access.oauthCaller?.(request);
+      return caller?.kind === "user"
         ? ({ id: caller.userId, kind: "person", role: caller.role } satisfies McpPrincipal)
         : undefined;
     });
@@ -67,8 +68,19 @@ const unauthorized = () => ({
 });
 
 /** The 401 each route has always sent: deployed Watchers and sandboxes read these. */
-const refusal = ({ route, set }: WorkerRequest) => {
-  if (route === "/mcp") return Response.json({ error: "Unauthorized" }, { status: 401 });
+const refusal = ({ route, set }: WorkerRequest, resourceMetadataUrl?: string) => {
+  if (route === "/mcp") {
+    // MCP OAuth clients find the authorization server from this challenge (RFC 9728).
+    return Response.json(
+      { error: "Unauthorized" },
+      {
+        status: 401,
+        ...(resourceMetadataUrl && {
+          headers: { "www-authenticate": `Bearer resource_metadata="${resourceMetadataUrl}"` },
+        }),
+      },
+    );
+  }
   if (route === "/egress/:service/*") return Response.json(unauthorized(), { status: 401 });
   set.status = 401;
   return unauthorized();
@@ -87,7 +99,9 @@ export const refuseNonMcp = async (
   access: Access,
   context: WorkerRequest,
 ) =>
-  runtime && (await mcpCaller(runtime, access, context.request)) ? undefined : refusal(context);
+  runtime && (await mcpCaller(runtime, access, context.request))
+    ? undefined
+    : refusal(context, access.mcpResourceMetadataUrl);
 
 /** `/mcp`'s handler: `handle` runs for a Worker or a signed-in person, and is given who. */
 export const asMcpCaller =
@@ -98,7 +112,7 @@ export const asMcpCaller =
   ) =>
   async (context: Context) => {
     const caller = await mcpCaller(runtime, access, context.request);
-    return caller ? handle(context, caller) : refusal(context);
+    return caller ? handle(context, caller) : refusal(context, access.mcpResourceMetadataUrl);
   };
 
 /** A `worker` route's handler: `handle` runs only for a valid Worker, and is given who it is. */
