@@ -46,7 +46,7 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       GOOGLE_ALLOWED_DOMAINS: ${GOOGLE_ALLOWED_DOMAINS:-}
       MCP_OAUTH: ${MCP_OAUTH:-}
-      WEB_ORIGIN: ${WEB_ORIGIN:-}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-5173}}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -84,6 +84,18 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     volumes: ["coordinator-data:/data"]
     depends_on: [lgtm]
+
+  # The dashboard at http://localhost:$WEB_PORT (default 5173). Its browser calls the Coordinator
+  # at PUBLIC_URL, baked in at build time, so rebuild after changing it. WEB_ORIGIN (the
+  # Coordinator's CORS and sign-in origin) must be this dashboard's URL: it defaults to it.
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        COORDINATOR_URL: ${PUBLIC_URL:-http://localhost:8080}
+    ports: ["${WEB_PORT:-5173}:80"]
+    depends_on: [coordinator]
 
   # Grafana + Tempo + Loki + Prometheus + OTel collector in one container (dev only).
   lgtm:
