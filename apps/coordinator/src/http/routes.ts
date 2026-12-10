@@ -201,6 +201,12 @@ export interface HttpDeps {
   readonly sharedAccounts?: SharedAccounts;
   /** The Email Digest is on (`EMAIL_DIGEST`): people may switch their mailbox on. */
   readonly emailDigest?: boolean;
+  /** A person's `mcp.json` details (`GET /me/mcp`). Omitted (no `MCP_OAUTH`): 404. */
+  readonly mcpConnection?: (
+    request: Request,
+    userId: string,
+    name: string,
+  ) => Promise<{ readonly url: string; readonly clientId: string }>;
 }
 
 export const httpRoutes = ({
@@ -213,6 +219,7 @@ export const httpRoutes = ({
   setRole,
   sharedAccounts,
   emailDigest = false,
+  mcpConnection,
   access,
 }: HttpDeps & {
   /** Who is calling: members get only their own Tickets on the routes they may use. */
@@ -341,6 +348,15 @@ export const httpRoutes = ({
         };
       }
       return reply(set, toResult(assignEmail(person, params.id, parsed.projectId, inbound)));
+    })
+    .get("/me/mcp", async ({ request, set }) => {
+      if (!mcpConnection) {
+        set.status = 404;
+        return { error: "McpOAuthNotConfigured" };
+      }
+      // The route's `knowledge:read` permission lets in only an Operator (`user`).
+      const caller = (await access.caller(request)) as Extract<Caller, { kind: "user" }>;
+      return mcpConnection(request, caller.userId, caller.name);
     })
     .get("/members", async ({ set }) => {
       if (!members) {

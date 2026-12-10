@@ -122,6 +122,22 @@ Set `MCP_OAUTH` to let an agent sign in with OAuth: it opens your browser, you s
 | `cimd` | naming itself with an HTTPS URL to its metadata document       | current MCP clients         |
 | `dcr`  | calling the Coordinator's registration endpoint (no sign-in)   | older clients                 |
 
+Each person gets their own OAuth client. The dashboard's **Connect an agent** page shows an `mcp.json` with their client id, ready to copy into a project's `.vscode/mcp.json` or their editor's user-level `mcp.json`:
+
+```json
+{
+  "servers": {
+    "project-os": {
+      "type": "http",
+      "url": "https://coordinator.example.com/mcp",
+      "oauth": { "clientId": "THEIR_CLIENT_ID" }
+    }
+  }
+}
+```
+
+The client takes any loopback port for its callback, so an agent that picks a free port still signs in.
+
 Unset, `/mcp` takes Worker tokens and a dashboard session token as a Bearer token only. An OAuth access token reaches `/mcp` and nothing else.
 
 ### Discord members on the dashboard

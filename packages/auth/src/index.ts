@@ -6,6 +6,7 @@ export type {
   AuthConfig,
   AuthSettings,
   GoogleSignIn,
+  McpConnection,
   McpOAuth,
   OAuthClientConfig,
   SessionUser,

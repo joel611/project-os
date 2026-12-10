@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { classifierReturning } from "@project-os/testing";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { browse } from "./browse.ts";
-import { type Stack, startStack } from "./stack.ts";
+import { SERVICE_TOKEN, type Stack, startStack } from "./stack.ts";
 
 // A developer's coding agent signs in to /mcp with OAuth: it finds the authorization server from
 // the 401, registers, and sends the person's browser to authorize -> Coordinator /oauth/login ->
@@ -61,19 +61,23 @@ const register = async () => {
 };
 
 /** Plays the person's browser up to the consent page; returns it and a way to answer it. */
-const authorize = async (reg: Awaited<ReturnType<typeof register>>, challenge: string) => {
+const authorize = async (
+  reg: Pick<Awaited<ReturnType<typeof register>>, "server" | "resource" | "clientId">,
+  challenge: string,
+  redirect = REDIRECT,
+) => {
   const url = new URL(reg.server.authorization_endpoint);
   url.search = new URLSearchParams({
     response_type: "code",
     client_id: reg.clientId,
-    redirect_uri: REDIRECT,
+    redirect_uri: redirect,
     scope: "openid",
     state: "st",
     code_challenge: challenge,
     code_challenge_method: "S256",
     resource: reg.resource,
   }).toString();
-  const page = await browse(url.toString(), undefined, "GET", (u) => u.startsWith(REDIRECT));
+  const page = await browse(url.toString(), undefined, "GET", (u) => u.startsWith(redirect));
   const answer = async (decision: "approve" | "deny") => {
     const query = /name="query" value="([^"]*)"/.exec(page.body)?.[1]?.replaceAll("&#38;", "&");
     const res = await fetch(`${stack.url}/oauth/consent`, {
@@ -92,14 +96,19 @@ const authorize = async (reg: Awaited<ReturnType<typeof register>>, challenge: s
   return { page, answer };
 };
 
-const exchange = (reg: Awaited<ReturnType<typeof register>>, code: string, verifier: string) =>
+const exchange = (
+  reg: Pick<Awaited<ReturnType<typeof register>>, "server" | "resource" | "clientId">,
+  code: string,
+  verifier: string,
+  redirect = REDIRECT,
+) =>
   json(reg.server.token_endpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      redirect_uri: REDIRECT,
+      redirect_uri: redirect,
       client_id: reg.clientId,
       code_verifier: verifier,
       resource: reg.resource,
@@ -136,6 +145,37 @@ describe("MCP OAuth", () => {
       headers: { authorization: `Bearer ${token.access_token}` },
     });
     expect(dashboard.status).toBe(401);
+  });
+
+  it("gives each person an OAuth client for their mcp.json, which an agent signs in with", async () => {
+    await start();
+    const projectId = await stack.linkChannel("chan-1");
+    const mine = async () =>
+      json(`${stack.url}/me/mcp`, { headers: { authorization: `Bearer ${stack.operatorToken}` } });
+    const { url, clientId } = await mine();
+    expect(url).toBe(`${stack.url}/mcp`);
+    expect((await mine()).clientId).toBe(clientId);
+
+    // The agent was told only the client id: it finds the server from the 401 and picks a port.
+    const reg = await register();
+    const agent = { ...reg, clientId };
+    const loopback = "http://127.0.0.1:53682/callback";
+    const { verifier, challenge } = pkce();
+    const { answer } = await authorize(agent, challenge, loopback);
+    const { redirect } = await answer("approve");
+    expect(redirect.origin + redirect.pathname).toBe(loopback);
+    const token = await exchange(agent, redirect.searchParams.get("code")!, verifier, loopback);
+    const client = await stack.worker(token.access_token);
+    const index = (await client.callTool({ name: "kb_index", arguments: { projectId } })) as {
+      isError?: boolean;
+    };
+    expect(index.isError).toBeUndefined();
+
+    // A caller who is no dashboard user gets no client.
+    const member = await fetch(`${stack.url}/me/mcp`, {
+      headers: { authorization: `Bearer ${SERVICE_TOKEN}` },
+    });
+    expect(member.status).toBe(403);
   });
 
   it("sends the agent back with an error when the person denies it", async () => {
@@ -193,5 +233,9 @@ describe("MCP OAuth", () => {
       (await fetch(`${stack.url}/oauth/consent`, { method: "POST", body: new URLSearchParams() }))
         .status,
     ).toBe(404);
+    const me = await fetch(`${stack.url}/me/mcp`, {
+      headers: { authorization: `Bearer ${stack.operatorToken}` },
+    });
+    expect(me.status).toBe(404);
   });
 });

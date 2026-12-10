@@ -153,6 +153,40 @@ describe("MCP OAuth", () => {
     expect(await mcp.user(token.access_token)).toBeUndefined();
   });
 
+  it("makes each person one OAuth client, which an agent on any loopback port can use", async () => {
+    const ctx = setup();
+    const mcp = ctx.auth.mcpOAuth!;
+    const { request } = await toConsent(ctx);
+    const user = ctx.db.select().from(schema.user).get()!;
+    const mine = await mcp.connection(request, user.id, "Ada");
+    expect(mine.url).toBe(`${BASE}/mcp`);
+    expect(await mcp.connection(request, user.id, "Ada")).toEqual(mine);
+    expect(await mcp.clientName(mine.clientId)).toBe("Ada's coding agent");
+    expect(
+      ctx.db
+        .select()
+        .from(schema.oauthClient)
+        .where(eq(schema.oauthClient.clientId, mine.clientId))
+        .get(),
+    ).toMatchObject({ userId: user.id });
+    // Nobody signed in can make one.
+    await expect(mcp.connection(new Request(BASE), "u-other", "Eve")).rejects.toThrow();
+
+    // The agent picks its own port: the client was registered without one.
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: mine.clientId,
+      redirect_uri: "http://127.0.0.1:53682/callback",
+      scope: "openid",
+      state: "s",
+      code_challenge: CHALLENGE,
+      code_challenge_method: "S256",
+      resource: `${BASE}/mcp`,
+    });
+    const res = await ctx.send(`/api/auth/oauth2/authorize?${query}`);
+    expect(res.headers.get("location")).toContain("/oauth/login");
+  });
+
   it("refuses a consent whose signed query is forged", async () => {
     const ctx = setup();
     const { request, signed } = await toConsent(ctx);

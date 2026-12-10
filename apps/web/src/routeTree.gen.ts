@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MembersRouteImport } from './routes/members'
 import { Route as MineRouteImport } from './routes/mine'
 import { Route as SkillsRouteImport } from './routes/skills'
@@ -41,6 +42,11 @@ const EmailRoute = EmailRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MembersRoute = MembersRouteImport.update({
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuditRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuditRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/audit': typeof AuditRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/email'
     | '/login'
+    | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/email'
     | '/login'
+    | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/email'
     | '/login'
+    | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   AuditRoute: typeof AuditRoute
   EmailRoute: typeof EmailRoute
   LoginRoute: typeof LoginRoute
+  McpRoute: typeof McpRoute
   MembersRoute: typeof MembersRoute
   MineRoute: typeof MineRoute
   SkillsRoute: typeof SkillsRoute
@@ -230,6 +243,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/members': {
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuditRoute: AuditRoute,
   EmailRoute: EmailRoute,
   LoginRoute: LoginRoute,
+  McpRoute: McpRoute,
   MembersRoute: MembersRoute,
   MineRoute: MineRoute,
   SkillsRoute: SkillsRoute,

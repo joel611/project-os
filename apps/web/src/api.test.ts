@@ -66,6 +66,10 @@ describe("makeApi", () => {
       projects: [{ id: "p1", name: "Acme" }],
       unassigned: [],
     };
+    const connection = { url: "https://c.example/mcp", clientId: "client-1" };
+    const mcp = respond(200, connection);
+    expect(await mcp.api.myMcp()).toEqual(connection);
+    expect(mcp.calls).toEqual(["/api/me/mcp"]);
     const read = respond(200, mailbox);
     expect(await read.api.myEmail()).toEqual(mailbox);
     expect(read.calls).toEqual(["/api/me/email"]);

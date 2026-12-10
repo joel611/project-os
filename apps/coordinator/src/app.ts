@@ -37,6 +37,8 @@ export interface AppDeps {
   readonly connect?: ConnectDeps;
   /** The Members page's data (`GET /members`), from the auth instance. Omitted: 501. */
   readonly members?: HttpDeps["members"];
+  /** A person's `mcp.json` details (`GET /me/mcp`), from the auth instance. Omitted: 404. */
+  readonly mcpConnection?: HttpDeps["mcpConnection"];
   /** Changes a dashboard user's role (`POST /members/:key/role`), from the auth instance. */
   readonly setRole?: HttpDeps["setRole"];
   /** Shared connector accounts (`/shared-accounts`), from the auth instance. Omitted: 501. */
@@ -93,6 +95,7 @@ export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps
         httpRoutes({
           ...deps.http,
           ...(deps.members && { members: deps.members }),
+          ...(deps.mcpConnection && { mcpConnection: deps.mcpConnection }),
           ...(deps.setRole && { setRole: deps.setRole }),
           ...(deps.sharedAccounts && { sharedAccounts: deps.sharedAccounts }),
           ...(deps.emailDigest && { emailDigest: true }),

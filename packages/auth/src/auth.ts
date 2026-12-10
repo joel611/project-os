@@ -446,6 +446,29 @@ export interface GoogleSignIn {
   readonly handoff: (request: Request) => Promise<string>;
 }
 
+/**
+ * Where a coding agent sends the browser back after sign-in. A loopback address matches on any
+ * port (RFC 8252), so an agent that picks a free port still matches; the paths are the ones
+ * agents use.
+ */
+const AGENT_REDIRECT_URIS = [
+  "http://127.0.0.1/",
+  "http://127.0.0.1/callback",
+  "http://127.0.0.1/oauth/callback",
+  "http://localhost/",
+  "http://localhost/callback",
+  "http://localhost/oauth/callback",
+  "https://vscode.dev/redirect",
+  "https://insiders.vscode.dev/redirect",
+];
+
+/** What a person puts in their agent's `mcp.json` to connect to `/mcp`. */
+export interface McpConnection {
+  readonly url: string;
+  /** The OAuth client made for this person: the same one every time they ask. */
+  readonly clientId: string;
+}
+
 /** MCP OAuth (`MCP_OAUTH`): what the Coordinator's `/oauth/*` pages and `/mcp` need of it. */
 export interface McpOAuth {
   readonly method: McpOAuthMethod;
@@ -457,6 +480,11 @@ export interface McpOAuth {
   readonly hasSession: (request: Request) => Promise<boolean>;
   /** The authorization endpoint, carrying the signed query a login or consent page was sent. */
   readonly authorizeUrl: (query: string) => string;
+  /**
+   * What goes in this person's `mcp.json`, making their OAuth client the first time. `request`
+   * carries their dashboard session.
+   */
+  readonly connection: (request: Request, userId: string, name: string) => Promise<McpConnection>;
   /** The name a client gives itself, for the consent page; its id when it has none. */
   readonly clientName: (clientId: string) => Promise<string>;
   /** Approves or denies the client; the URL to send the browser to (the client's redirect). */
@@ -762,6 +790,26 @@ export const makeAuth = (config: AuthConfig) => {
           resourceMetadataUrl: `${baseURL}/.well-known/oauth-protected-resource${MCP_RESOURCE_PATH}`,
           hasSession: async (request) =>
             (await auth.api.getSession({ headers: request.headers })) !== null,
+          connection: async (request, userId, name) => {
+            const url = `${baseURL}${MCP_RESOURCE_PATH}`;
+            const { adapter } = await auth.$context;
+            const made = await adapter.findOne<{ clientId: string }>({
+              model: "oauthClient",
+              where: [{ field: "userId", value: userId }],
+            });
+            if (made) return { url, clientId: made.clientId };
+            // Made with the person's own session, so the client is theirs alone.
+            const created = await auth.api.createOAuthClient({
+              headers: request.headers,
+              body: {
+                client_name: `${name}'s coding agent`,
+                redirect_uris: AGENT_REDIRECT_URIS,
+                token_endpoint_auth_method: "none",
+                application_type: "native",
+              },
+            });
+            return { url, clientId: created.client_id };
+          },
           authorizeUrl: (query) => `${baseURL}/api/auth/oauth2/authorize?${query}`,
           clientName: async (clientId) => {
             const client = await (
