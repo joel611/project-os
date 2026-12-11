@@ -11,6 +11,7 @@ import {
   Moon,
   Network,
   Plug,
+  Plus,
   ScrollText,
   Sparkles,
   Users,
@@ -29,7 +30,7 @@ import { ToneDot } from "@/components/tone";
 import { QueryError } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { type ThemePref, useTheme } from "@/theme";
-import { useViewer } from "@/viewer";
+import { useCan, useViewer } from "@/viewer";
 
 const NAV_ITEM =
   "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground";
@@ -47,19 +48,16 @@ const Projects = () => {
     queryFn: api.projects,
     refetchInterval: SLOW_MS,
   });
+  const canCreate = useCan("project", "create");
 
   if (projects.isPending) return <Skeleton className="mx-2 h-8" />;
   if (projects.isError) return <QueryError error={projects.error} />;
-  if (projects.data.length === 0)
-    return (
-      <p className="px-2.5 text-sm text-muted-foreground">
-        No projects yet. Create one in the Discord admin channel or run{" "}
-        <code className="text-xs">bun run seed</code>.
-      </p>
-    );
 
   return (
     <nav className="flex flex-col gap-0.5">
+      {projects.data.length === 0 && (
+        <p className="px-2.5 pb-1 text-sm text-muted-foreground">No projects yet.</p>
+      )}
       {projects.data.map((p) => (
         <Link
           key={p.id}
@@ -72,9 +70,22 @@ const Projects = () => {
           <span className="truncate">{p.name}</span>
         </Link>
       ))}
+      {canCreate && (
+        <Link to="/projects/new" className={NAV_ITEM} activeProps={{ className: NAV_ACTIVE }}>
+          <Plus className="size-4 shrink-0" />
+          New project
+        </Link>
+      )}
     </nav>
   );
 };
+
+const ProjectsSection = () => (
+  <section>
+    <SectionTitle>Projects</SectionTitle>
+    <Projects />
+  </section>
+);
 
 const WORKER_GROUPS: ReadonlyArray<{ readonly group: WorkerGroup; readonly title: string }> = [
   { group: "shared", title: "Shared pool" },
@@ -234,8 +245,10 @@ const SignedInAs = () => {
 };
 
 const SidebarBody = () => {
-  // A member sees only their own tickets, so the operator sections would only 403.
+  // A member sees their own tickets and, if their role allows, the Projects; the other operator
+  // sections would only 403.
   const member = useViewer().data?.role === "member";
+  const canReadProjects = useCan("project", "read");
   return (
     <>
       <Link to={member ? "/mine" : "/"} className="flex items-center gap-2.5 px-2 py-1">
@@ -245,10 +258,13 @@ const SidebarBody = () => {
         <span className="text-[15px] font-semibold tracking-tight">project-os</span>
       </Link>
       {member ? (
-        <nav className="flex flex-col gap-0.5">
-          <MyTicketsLink />
-          <EmailLink />
-        </nav>
+        <>
+          <nav className="flex flex-col gap-0.5">
+            <MyTicketsLink />
+            <EmailLink />
+          </nav>
+          {canReadProjects && <ProjectsSection />}
+        </>
       ) : (
         <>
           <nav className="flex flex-col gap-0.5">
@@ -280,10 +296,7 @@ const SidebarBody = () => {
             <MyTicketsLink />
             <EmailLink />
           </nav>
-          <section>
-            <SectionTitle>Projects</SectionTitle>
-            <Projects />
-          </section>
+          <ProjectsSection />
           <section>
             <SectionTitle>Workers</SectionTitle>
             <Workers />

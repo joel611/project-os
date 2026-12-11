@@ -39,8 +39,8 @@ const SignedIn = ({ pathname }: { pathname: string }) => {
   const viewer = useViewer();
   // Until we know who this is, an operator page would fire queries a member can't make.
   if (viewer.isPending && !memberMayVisit(pathname)) return null;
-  // A member has only My tickets; anything else would just 403.
-  if (viewer.data?.role === "member" && !memberMayVisit(pathname))
+  // A member has My tickets and, if their role allows, the Project pages; the rest would 403.
+  if (viewer.data?.role === "member" && !memberMayVisit(pathname, viewer.data.permissions))
     return <Navigate to={MY_TICKETS_PATH} replace />;
   return (
     <div className="flex h-svh flex-col md:flex-row">

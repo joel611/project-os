@@ -220,6 +220,7 @@ describe("operator with a linked Discord identity", () => {
     // A new sign-in is a member, and Ada has linked no Discord identity: nothing is hers yet.
     expect((await get(token, "/me")).body).toMatchObject({ role: "member", person: null });
     expect((await get(token, "/me/tickets")).body).toEqual({ tickets: [], projects: [] });
-    expect((await get(token, "/projects")).status).toBe(403);
+    // Their role still shows them every Project.
+    expect((await get(token, "/projects")).status).toBe(200);
   });
 });

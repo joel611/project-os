@@ -4,6 +4,7 @@ import { coordinatorConfig, parseAdminUserIds } from "./config.ts";
 const base = {
   run: (() => Promise.resolve()) as never,
   publicUrl: "https://coordinator.test",
+  orgId: "o1",
   admin: {} as never,
 };
 

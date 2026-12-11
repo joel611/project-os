@@ -13,6 +13,7 @@ import {
   AUDIT_KINDS,
   type AuditKind,
   can,
+  CHANNEL_MEMBER_GRANTS,
   type Member,
   ROLE_GRANTS,
   type Role,
@@ -186,6 +187,8 @@ export type HttpEnv =
 
 export interface HttpDeps {
   readonly run: <A>(effect: Effect.Effect<A, never, HttpEnv>) => Promise<A>;
+  /** The org a Project created over `POST /projects` belongs to. */
+  readonly orgId: string;
   readonly inbound?: HandleInboundConfig;
   /** Worker `lastSeenAt` older than this reads as offline in `GET /workers`. Default: env. */
   readonly workerStaleMs?: number;
@@ -211,6 +214,7 @@ export interface HttpDeps {
 
 export const httpRoutes = ({
   run,
+  orgId,
   inbound = {},
   workerStaleMs = healthConfig().workerStaleMs,
   commands,
@@ -288,7 +292,7 @@ export const httpRoutes = ({
       const role = roleOf(caller)!;
       return {
         role,
-        permissions: ROLE_GRANTS[role],
+        permissions: caller.kind === "user" ? ROLE_GRANTS[role] : CHANNEL_MEMBER_GRANTS,
         name: caller.kind === "member" ? (caller.person.name ?? caller.person.id) : caller.name,
         person: person
           ? { channelType: person.channelType, id: person.id, name: person.name ?? null }
@@ -527,7 +531,12 @@ export const httpRoutes = ({
     .post("/projects", ({ body, set }) =>
       reply(
         set,
-        toResult(decode(CreateProjectBody, body).pipe(Effect.flatMap(createProject)), 201),
+        toResult(
+          decode(CreateProjectBody, body).pipe(
+            Effect.flatMap((input) => createProject(orgId, input)),
+          ),
+          201,
+        ),
       ),
     )
     .get("/projects/:id", ({ params, set }) => reply(set, toResult(getProject(params.id))))

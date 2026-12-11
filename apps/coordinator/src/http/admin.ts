@@ -7,6 +7,7 @@ import {
   type AuditActor,
   Clock,
   createProject as createProjectUseCase,
+  createProjectWithChannel,
   kbListChanges,
   kbListLog,
   kbListPages,
@@ -28,10 +29,11 @@ import {
 import { Effect, Schema } from "effect";
 
 export const CreateProjectBody = Schema.Struct({
-  orgId: Schema.NonEmptyString,
   name: Schema.NonEmptyString,
   slug: Schema.optionalKey(Schema.String),
   customInstructions: Schema.optionalKey(Schema.String),
+  /** Also create a Discord channel and link it as the reply channel. Default: no. */
+  createChannel: Schema.optionalKey(Schema.Boolean),
 });
 
 export const UpdateProjectBody = Schema.Struct({
@@ -99,7 +101,15 @@ export const SaveKbPageBody = KbSaveInput;
 export const decode = <S extends Schema.Decoder<unknown>>(schema: S, body: unknown) =>
   Schema.decodeUnknownEffect(schema)(body);
 
-export const createProject = (body: typeof CreateProjectBody.Type) => createProjectUseCase(body);
+export const createProject = (
+  orgId: string,
+  { createChannel, ...body }: typeof CreateProjectBody.Type,
+) =>
+  Effect.gen(function* () {
+    if (createChannel) return yield* createProjectWithChannel({ ...body, orgId });
+    const project = yield* createProjectUseCase({ ...body, orgId });
+    return { project, source: null, channelError: null };
+  });
 
 export const updateProject = (projectId: string, body: typeof UpdateProjectBody.Type) =>
   updateProjectUseCase({ projectId, ...body });

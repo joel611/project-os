@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ProjectSource } from "@project-os/contracts";
+import { type ProjectSource, ROLE_GRANTS, type Role } from "@project-os/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -28,13 +28,22 @@ const repo: ProjectSource = {
   createdAt: "2026-11-17T00:00:00.000Z",
 };
 
-const show = (sources: ProjectSource[] = []) => {
+const viewer = (role: Role) => ({
+  role,
+  permissions: ROLE_GRANTS[role],
+  name: "Ada",
+  person: null,
+});
+
+const show = (sources: ProjectSource[] = [], role: Role = "admin") => {
+  vi.spyOn(api, "me").mockResolvedValue(viewer(role));
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ProjectSources projectId="project-1" sources={sources} />
     </QueryClientProvider>,
   );
+  return client;
 };
 
 it("always shows supported providers and plus actions when empty", () => {
@@ -50,6 +59,20 @@ it("groups linked sources without hiding empty providers", () => {
   show([repo]);
   expect(within(screen.getByRole("region", { name: "GitHub" })).getByText("web")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Add your first folder" })).toBeTruthy();
+});
+
+it("lets an admin edit and remove a source", async () => {
+  show([repo]);
+  expect(await screen.findByRole("button", { name: "Edit web" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Remove web" })).toBeTruthy();
+});
+
+it("lets a member add a source but not edit or remove one", async () => {
+  const client = show([repo], "member");
+  await waitFor(() => expect(client.getQueryData(["me"])).toBeDefined());
+  expect(screen.getByRole("button", { name: "Add source" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Edit web" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove web" })).toBeNull();
 });
 
 it("opens a focused form and still auto-detects either provider", () => {
