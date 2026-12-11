@@ -92,9 +92,7 @@ describe("Google sign-in", () => {
     expect(verified.status).toBe(200);
     const token = verified.headers.get("set-auth-token")!;
     expect(token).toBeTruthy();
-    // Signing in makes a member, who sees only their own tickets, until an admin promotes them.
-    expect((await projects(token)).status).toBe(403);
-    await stack.setRole(ADA, "admin");
+    // An email in ADMIN_EMAILS signs in as an admin the first time.
     const res = await projects(token);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual([]);

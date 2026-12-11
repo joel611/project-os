@@ -22,9 +22,9 @@ const start = async (mcpOAuth: "cimd" | "dcr" | false = "dcr") => {
     allowedEmails: [ADA],
     ...(mcpOAuth && { mcpOAuth }),
   });
-  // Ada signs in to the dashboard once, so she exists, and an admin may use project knowledge.
+  // Ada signs in to the dashboard once, so she exists. ADMIN_EMAILS makes her an admin, and an
+  // admin may use project knowledge.
   await browse(`${stack.url}/sign-in/google`);
-  await stack.setRole(ADA, "admin");
 };
 
 const json = async (url: string, init?: RequestInit) => (await fetch(url, init)).json() as any;

@@ -23,7 +23,8 @@ COORDINATOR_SERVICE_TOKEN=$(openssl rand -base64 32)
 # sign in. The password needs at least 8 characters.
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=...
-# Optional: more emails allowed into the dashboard, comma-separated. They sign in with Google.
+# Optional: more emails allowed into the dashboard, comma-separated. They sign in with Google,
+# as admins.
 # ADMIN_EMAILS=teammate@example.com
 # Optional: instead of listing people, let anyone at your Google Workspace domain(s) in.
 # GOOGLE_ALLOWED_DOMAINS=acme.com
@@ -146,6 +147,6 @@ Anyone on Discord can also sign in to see **My tickets**: the tickets they asked
 
 ### Dashboard roles
 
-Every dashboard user has a role. **Admin** can do everything. **Member** can read only the tickets they are involved in, the same view as **My tickets** below. A new Google sign-in (from `ADMIN_EMAILS` or `GOOGLE_ALLOWED_DOMAINS`) starts as a member, so the first thing to do is sign in with the `ADMIN_EMAIL` password, open **Members**, and promote the people who should manage the dashboard. The `ADMIN_EMAIL` operator is always an admin, and the last admin can't be demoted. Nothing needs configuring: roles live in the database, and a migration makes everyone who could already sign in an admin.
+Every dashboard user has a role. **Admin** can do everything. **Member** can read only the tickets they are involved in, the same view as **My tickets** below. A new Google sign-in from `ADMIN_EMAILS` starts as an admin. One let in by `GOOGLE_ALLOWED_DOMAINS` starts as a member, since a whole domain shouldn't be admins; promote the people who should manage the dashboard on **Members**. The role is set only when someone first signs in, so a change on **Members** sticks, and taking an email out of `ADMIN_EMAILS` demotes no one. A member added to `ADMIN_EMAILS` later stays a member until promoted. The `ADMIN_EMAIL` operator is always an admin, and the last admin can't be demoted. Nothing needs configuring: roles live in the database, and a migration makes everyone who could already sign in an admin.
 
 Permissions are a resource and an action, for example `source:delete` or `ticket:update`. The table is `ROLE_GRANTS` in `packages/contracts/src/permissions.ts`; the Coordinator enforces it on each route and the dashboard hides what a role can't use.

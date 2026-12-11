@@ -135,11 +135,12 @@ describe("Auth", () => {
     expect(res.status).toBe(200);
   });
 
-  it("adds the admin password to a user who signed in with Google first", async () => {
+  it("adds the admin password, and the admin role, to a user who signed in with Google first", async () => {
     const db = drizzle({ client: new Database(":memory:") });
     migrate(db, { migrationsFolder });
     const config = { db, baseURL: BASE, secret: "unit-test-secret-unit-test-secret" };
-    const ctx = await authOf({ ...config, allowedEmails: [admin.email] }).auth.$context;
+    // Let in by domain, so Google sign-in made them a member.
+    const ctx = await authOf({ ...config, allowedDomains: ["example.com"] }).auth.$context;
     const google = await ctx.internalAdapter.createUser(
       { email: "ops@example.com", name: "Ops", emailVerified: true },
       { method: "oauth", oauth: { providerId: "google-signin" } },
@@ -152,7 +153,7 @@ describe("Auth", () => {
 
     const auth = authOf({ ...config, admin });
     const token = (await post(auth, "/sign-in/email", admin)).headers.get("set-auth-token")!;
-    expect((await auth.sessionUser(token))?.userId).toBe(google.id);
+    expect(await auth.sessionUser(token)).toMatchObject({ userId: google.id, role: "admin" });
   });
 
   it("signs out: the token stops working", async () => {
@@ -224,7 +225,7 @@ describe("Auth member list", () => {
   it("pairs a Google sign-in with the channel identity that linked the same account", async () => {
     const db = drizzle({ client: new Database(":memory:") });
     migrate(db, { migrationsFolder });
-    const auth = authWith({ admin, allowedEmails: ["ada@example.com"], db });
+    const auth = authWith({ admin, allowedDomains: ["example.com"], db });
     await auth.ready();
     const ctx = await auth.auth.$context;
     // Straight into the table: linking a Google or GitHub account normally goes through /connect.
@@ -291,8 +292,8 @@ describe("Auth member list", () => {
 describe("Auth roles", () => {
   const CHANNEL = "@people.project-os.invalid";
 
-  const withUsers = async () => {
-    const auth = authWith({ admin, allowedEmails: ["ada@example.com"] });
+  const withUsers = async (config: Partial<AuthConfig> = {}) => {
+    const auth = authWith({ admin, allowedDomains: ["example.com"], ...config });
     await auth.ready();
     const ctx = await auth.auth.$context;
     const ada = await ctx.internalAdapter.createUser(
@@ -304,10 +305,20 @@ describe("Auth roles", () => {
     return { auth, ctx, ada, roleOf };
   };
 
-  it("makes the password admin an admin and every other new user a member", async () => {
+  it("makes the password admin an admin and a new user let in by domain a member", async () => {
     const { roleOf } = await withUsers();
     expect(await roleOf("ops@example.com")).toBe("admin");
     expect(await roleOf("ada@example.com")).toBe("member");
+  });
+
+  it("makes a new user from allowedEmails an admin, in any case, and only them", async () => {
+    const { ctx, roleOf } = await withUsers({ allowedEmails: ["Ada@Example.com "] });
+    await ctx.internalAdapter.createUser(
+      { email: "bob@example.com", name: "Bob", emailVerified: true },
+      { method: "test" },
+    );
+    expect(await roleOf("ada@example.com")).toBe("admin");
+    expect(await roleOf("bob@example.com")).toBe("member");
   });
 
   it("puts the role on the session user, so a user without one is a member", async () => {

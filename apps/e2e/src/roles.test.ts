@@ -4,8 +4,9 @@ import { browse } from "./browse.ts";
 import { type Stack, startStack } from "./stack.ts";
 
 /**
- * Dashboard roles end to end: a new Google sign-in is a member, an admin promotes them from
- * the Members page, and the permissions follow the role on every route.
+ * Dashboard roles end to end: a new Google sign-in from ADMIN_EMAILS is an admin and one let in
+ * by GOOGLE_ALLOWED_DOMAINS a member, an admin promotes and demotes them from the Members page,
+ * and the permissions follow the role on every route.
  */
 const ADA = "ada@example.com";
 let stack: Stack;
@@ -34,12 +35,30 @@ const call = async (token: string, path: string, init?: { method: string; json: 
 };
 
 describe("dashboard roles", () => {
-  it("starts a new sign-in as a member, and lets an admin promote and demote them", async () => {
+  it("starts an ADMIN_EMAILS sign-in as an admin, and keeps a demotion on the next", async () => {
     stack = await startStack({
       classifier: classifierReturning("new_request"),
       connections: true,
       allowedEmails: [ADA],
     });
+    expect((await call(await signIn(), "/me")).body.role).toBe("admin");
+
+    const admin = stack.operatorToken;
+    const row = (
+      (await call(admin, "/members")).body as Array<{ key: string; email: string }>
+    ).find((m) => m.email === ADA)!;
+    await call(admin, `/members/${row.key}/role`, { method: "POST", json: { role: "member" } });
+    // Only creation decides the role: signing in again doesn't undo the demotion.
+    expect((await call(await signIn(), "/me")).body.role).toBe("member");
+  });
+
+  it("starts a sign-in by domain as a member, and lets an admin promote and demote them", async () => {
+    stack = await startStack({
+      classifier: classifierReturning("new_request"),
+      connections: true,
+      allowedDomains: ["example.com"],
+    });
+    stack.oauth!.hd = "example.com";
     const ada = await signIn();
     const admin = stack.operatorToken;
 
