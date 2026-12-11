@@ -6,6 +6,8 @@ export type {
   AuthConfig,
   AuthSettings,
   GoogleSignIn,
+  McpConnection,
+  McpOAuth,
   OAuthClientConfig,
   SessionUser,
   SetRoleResult,
@@ -21,4 +23,11 @@ export type {
 } from "./connections.ts";
 export { CONNECT_DISCORD_PATH, CONNECT_DONE_PATH, emailFor } from "./connections.ts";
 export { Auth } from "./service.ts";
+export {
+  MCP_CONSENT_PATH,
+  MCP_LOGIN_PATH,
+  MCP_OAUTH_METHODS,
+  MCP_RESOURCE_PATH,
+  type McpOAuthMethod,
+} from "./auth-options.ts";
 export { isSharedAccountEmail, type SharedAccounts, type AssignResult } from "./shared-accounts.ts";

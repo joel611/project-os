@@ -13,6 +13,7 @@ import {
   type KbSaveInput,
   MemberList,
   MemoryEntry,
+  McpConnection,
   MyEmail,
   MyTickets,
   Project,
@@ -195,6 +196,7 @@ export const makeApi = (
     me: () => get("/me", Viewer),
     myTickets: () => get("/me/tickets", MyTickets),
     myEmail: () => get("/me/email", MyEmail),
+    myMcp: () => get("/me/mcp", McpConnection),
     myEmailLabels: () => get("/me/email/labels", EmailLabels),
     setEmailEnabled: (enabled: boolean, label?: string, createTasks?: boolean) =>
       send("/me/email/enabled", MyEmail, {

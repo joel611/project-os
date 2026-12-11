@@ -11,7 +11,13 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { GenericOAuthConfig } from "better-auth/plugins";
 import type { Person } from "@project-os/core";
-import { authPlugins } from "./auth-options.ts";
+import { createLocalJWKSet, jwtVerify } from "jose";
+import {
+  authPlugins,
+  MCP_LOGIN_PATH,
+  MCP_RESOURCE_PATH,
+  type McpOAuthMethod,
+} from "./auth-options.ts";
 import { isSharedAccountEmail, makeSharedAccounts, sharedLookup } from "./shared-accounts.ts";
 import {
   type Connections,
@@ -100,6 +106,11 @@ export interface AuthConfig {
   /** Seeded on first use, so a fresh deployment has someone who can sign in. */
   readonly admin?: AdminAccount;
   readonly google?: OAuthClientConfig;
+  /**
+   * Lets MCP clients sign in with OAuth (`MCP_OAUTH`), registering by the given method. Needs
+   * `baseURL`, Google sign-in and a web origin, since the person signs in with Google. Unset: off.
+   */
+  readonly mcpOAuth?: McpOAuthMethod;
   /**
    * A GitHub App's client (user-to-server tokens). Its installation decides which repos the
    * token can reach, and the person's own access narrows that further.
@@ -354,6 +365,14 @@ const betterAuthFor = (
         session: schema.session,
         account: schema.account,
         verification: schema.verification,
+        jwks: schema.jwks,
+        oauthClient: schema.oauthClient,
+        oauthResource: schema.oauthResource,
+        oauthClientResource: schema.oauthClientResource,
+        oauthRefreshToken: schema.oauthRefreshToken,
+        oauthAccessToken: schema.oauthAccessToken,
+        oauthConsent: schema.oauthConsent,
+        oauthClientAssertion: schema.oauthClientAssertion,
       },
     }),
     // Better Auth skips its origin check when NODE_ENV=test or TEST is set; never skip it.
@@ -404,7 +423,12 @@ const betterAuthFor = (
         },
       },
     },
-    plugins: authPlugins([...linkingProviders(config), ...signInProviders(config, signInAs)]),
+    plugins: authPlugins(
+      [...linkingProviders(config), ...signInProviders(config, signInAs)],
+      config.mcpOAuth && config.baseURL
+        ? { method: config.mcpOAuth, baseURL: config.baseURL }
+        : undefined,
+    ),
   });
 
 export type BetterAuth = ReturnType<typeof betterAuthFor>;
@@ -413,10 +437,60 @@ export type BetterAuth = ReturnType<typeof betterAuthFor>;
 export interface GoogleSignIn {
   /** `allowedDomains`: the only Google Workspace domains that may sign in; empty for any. */
   readonly domains: ReadonlyArray<string>;
-  /** The redirect to Google, with the state cookies the browser must carry back. */
-  readonly start: () => Promise<LinkStart>;
+  /**
+   * The redirect to Google, with the state cookies the browser must carry back. `resume` is an
+   * MCP OAuth query to pick up after sign-in, instead of the dashboard handoff.
+   */
+  readonly start: (resume?: string) => Promise<LinkStart>;
   /** Where the browser goes once Google is done: the dashboard, holding a one-time token. */
   readonly handoff: (request: Request) => Promise<string>;
+}
+
+/**
+ * Where a coding agent sends the browser back after sign-in. A loopback address matches on any
+ * port (RFC 8252), so an agent that picks a free port still matches; the paths are the ones
+ * agents use.
+ */
+const AGENT_REDIRECT_URIS = [
+  "http://127.0.0.1/",
+  "http://127.0.0.1/callback",
+  "http://127.0.0.1/oauth/callback",
+  "http://localhost/",
+  "http://localhost/callback",
+  "http://localhost/oauth/callback",
+  "https://vscode.dev/redirect",
+  "https://insiders.vscode.dev/redirect",
+];
+
+/** What a person puts in their agent's `mcp.json` to connect to `/mcp`. */
+export interface McpConnection {
+  readonly url: string;
+  /** The OAuth client made for this person: the same one every time they ask. */
+  readonly clientId: string;
+}
+
+/** MCP OAuth (`MCP_OAUTH`): what the Coordinator's `/oauth/*` pages and `/mcp` need of it. */
+export interface McpOAuth {
+  readonly method: McpOAuthMethod;
+  /** The Coordinator's origin: a consent form must be posted from it. */
+  readonly origin: string;
+  /** Where a 401 from `/mcp` sends a client to find the authorization server (RFC 9728). */
+  readonly resourceMetadataUrl: string;
+  /** Whether the request carries a signed-in session cookie. */
+  readonly hasSession: (request: Request) => Promise<boolean>;
+  /** The authorization endpoint, carrying the signed query a login or consent page was sent. */
+  readonly authorizeUrl: (query: string) => string;
+  /**
+   * What goes in this person's `mcp.json`, making their OAuth client the first time. `request`
+   * carries their dashboard session.
+   */
+  readonly connection: (request: Request, userId: string, name: string) => Promise<McpConnection>;
+  /** The name a client gives itself, for the consent page; its id when it has none. */
+  readonly clientName: (clientId: string) => Promise<string>;
+  /** Approves or denies the client; the URL to send the browser to (the client's redirect). */
+  readonly consent: (request: Request, accept: boolean, query: string) => Promise<string>;
+  /** The user behind an MCP OAuth access token, or undefined. Cookies are not consulted. */
+  readonly user: (token: string) => Promise<SessionUser | undefined>;
 }
 
 /** The user behind a session token. */
@@ -679,11 +753,14 @@ export const makeAuth = (config: AuthConfig) => {
   const google = googleSignInConfig(config);
   const googleSignIn: GoogleSignIn | undefined = google && {
     domains: [...allowedDomains(config)],
-    start: async () => {
+    start: async (resume) => {
       const { headers, response } = await auth.api.signInSocial({
         body: {
           provider: GOOGLE_SIGN_IN,
-          callbackURL: `${google.baseURL}${SIGN_IN_DONE_PATH}`,
+          callbackURL:
+            resume === undefined
+              ? `${google.baseURL}${SIGN_IN_DONE_PATH}`
+              : `${google.baseURL}${MCP_LOGIN_PATH}?${resume}`,
           // Better Auth adds `?error=<code>`: not allowed, email unverified, and so on.
           errorCallbackURL: `${google.webOrigin}${DASHBOARD_LOGIN_PATH}`,
           disableRedirect: true,
@@ -704,8 +781,80 @@ export const makeAuth = (config: AuthConfig) => {
     },
   };
 
+  const baseURL = config.baseURL;
+  const mcpOAuth: McpOAuth | undefined =
+    config.mcpOAuth && baseURL
+      ? {
+          method: config.mcpOAuth,
+          origin: new URL(baseURL).origin,
+          resourceMetadataUrl: `${baseURL}/.well-known/oauth-protected-resource${MCP_RESOURCE_PATH}`,
+          hasSession: async (request) =>
+            (await auth.api.getSession({ headers: request.headers })) !== null,
+          connection: async (request, userId, name) => {
+            const url = `${baseURL}${MCP_RESOURCE_PATH}`;
+            const { adapter } = await auth.$context;
+            const made = await adapter.findOne<{ clientId: string }>({
+              model: "oauthClient",
+              where: [{ field: "userId", value: userId }],
+            });
+            if (made) return { url, clientId: made.clientId };
+            // Made with the person's own session, so the client is theirs alone.
+            const created = await auth.api.createOAuthClient({
+              headers: request.headers,
+              body: {
+                client_name: `${name}'s coding agent`,
+                redirect_uris: AGENT_REDIRECT_URIS,
+                token_endpoint_auth_method: "none",
+                application_type: "native",
+              },
+            });
+            return { url, clientId: created.client_id };
+          },
+          authorizeUrl: (query) => `${baseURL}/api/auth/oauth2/authorize?${query}`,
+          clientName: async (clientId) => {
+            const client = await (
+              await auth.$context
+            ).adapter.findOne<{ name?: string | null }>({
+              model: "oauthClient",
+              where: [{ field: "clientId", value: clientId }],
+            });
+            return client?.name || clientId;
+          },
+          consent: async (request, accept, query) => {
+            // Handed the request, the endpoint answers with a Response: `{ redirect, url }`.
+            const res = await auth.api.oauth2Consent({
+              headers: request.headers,
+              request,
+              asResponse: true,
+              body: { accept, oauth_query: query },
+            });
+            // A failure throws; anything but a redirect URL has no `url`, and `new URL` refuses it.
+            return new URL(((await res.json()) as { url: string }).url).toString();
+          },
+          user: async (token) => {
+            const { payload } = await jwtVerify(
+              token,
+              createLocalJWKSet(await auth.api.getJwks()),
+              {
+                issuer: `${baseURL}/api/auth`,
+                audience: `${baseURL}${MCP_RESOURCE_PATH}`,
+                requiredClaims: ["sub", "azp"],
+              },
+            ).catch(() => ({ payload: undefined }));
+            const user = payload?.sub
+              ? await (await auth.$context).internalAdapter.findUserById(payload.sub)
+              : null;
+            return user
+              ? { userId: user.id, email: user.email, name: user.name, role: storedRole(user) }
+              : undefined;
+          },
+        }
+      : undefined;
+
   return {
     auth,
+    /** MCP OAuth; undefined unless `MCP_OAUTH` and `baseURL` are set. */
+    mcpOAuth,
     /** Seeds the admin (see `ensureAdmin`); later calls reuse the first run. */
     ready: seedOnce,
     /** Better Auth's own routes (`/api/auth/*`): sign-in, sign-out, OAuth callbacks. */

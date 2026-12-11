@@ -26,6 +26,29 @@ describe("authConfigFromEnv", () => {
     expect(config.allowedDomains).toEqual([]);
   });
 
+  it("turns MCP OAuth on by the method MCP_OAUTH names, only where people can sign in", () => {
+    const ready = {
+      BETTER_AUTH_SECRET: "s",
+      GOOGLE_CLIENT_ID: "id",
+      GOOGLE_CLIENT_SECRET: "secret",
+    };
+    const web = { ...base, webOrigins: ["http://localhost:5173"] };
+    expect(authConfigFromEnv(ready, web).mcpOAuth).toBeUndefined();
+    expect(authConfigFromEnv({ ...ready, MCP_OAUTH: "off" }, web).mcpOAuth).toBeUndefined();
+    expect(authConfigFromEnv({ ...ready, MCP_OAUTH: " CIMD " }, web).mcpOAuth).toBe("cimd");
+    expect(authConfigFromEnv({ ...ready, MCP_OAUTH: "dcr" }, web).mcpOAuth).toBe("dcr");
+    expect(() => authConfigFromEnv({ ...ready, MCP_OAUTH: "magic" }, web)).toThrow(
+      /MCP_OAUTH must be one of cimd, dcr or off, not "magic"/,
+    );
+    expect(() =>
+      authConfigFromEnv({ ...ready, GOOGLE_CLIENT_ID: "", MCP_OAUTH: "cimd" }, web),
+    ).toThrow(/MCP_OAUTH needs PUBLIC_URL, WEB_ORIGIN and GOOGLE_CLIENT_ID/);
+    expect(() => authConfigFromEnv({ ...ready, MCP_OAUTH: "cimd" }, base)).toThrow(/WEB_ORIGIN/);
+    expect(() => authConfigFromEnv({ ...ready, MCP_OAUTH: "cimd" }, { webOrigins: ["x"] })).toThrow(
+      /PUBLIC_URL/,
+    );
+  });
+
   it("reads the Google sign-in domains, comma-separated", () => {
     const config = authConfigFromEnv(
       { BETTER_AUTH_SECRET: "s", GOOGLE_ALLOWED_DOMAINS: " acme.com, acme.io ,," },

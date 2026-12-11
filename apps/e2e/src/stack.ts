@@ -234,6 +234,8 @@ export const startStack = async (options: {
   readonly discordOAuth?: boolean;
   /** ADMIN_EMAILS: who besides the seeded operator may use the dashboard. */
   readonly allowedEmails?: ReadonlyArray<string>;
+  /** MCP_OAUTH: how MCP clients register to sign in with OAuth. Needs `connections`. */
+  readonly mcpOAuth?: "cimd" | "dcr";
   /** GOOGLE_ALLOWED_DOMAINS: the only Workspace domains Google sign-in takes. */
   readonly allowedDomains?: ReadonlyArray<string>;
   readonly workerLauncher?: typeof WorkerLauncher.Service;
@@ -422,6 +424,7 @@ export const startStack = async (options: {
       ADMIN_USER_IDS: ADMIN_USER,
       SHARED_WORKER_MAX_TICKETS: String(options.sharedWorkerMaxTickets ?? 100),
       WEB_ORIGIN: web?.url.origin,
+      MCP_OAUTH: options.mcpOAuth,
       ...(oauth && {
         ...oauthClient("GOOGLE", "g"),
         ...oauthClient("GITHUB", "h"),

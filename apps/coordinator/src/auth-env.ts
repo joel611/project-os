@@ -1,4 +1,10 @@
-import { GOOGLE_SCOPES, type AuthSettings, type OAuthClientConfig } from "@project-os/auth";
+import {
+  GOOGLE_SCOPES,
+  MCP_OAUTH_METHODS,
+  type AuthSettings,
+  type McpOAuthMethod,
+  type OAuthClientConfig,
+} from "@project-os/auth";
 import { GMAIL_READ_SCOPE } from "@project-os/contracts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -31,6 +37,31 @@ const list = (raw: string | undefined) =>
     .filter(Boolean);
 
 /**
+ * `MCP_OAUTH`: how MCP clients sign in with OAuth (`cimd` or `dcr`). Unset or `off`: the
+ * endpoint takes Worker tokens and dashboard session tokens only. It needs PUBLIC_URL and Google
+ * sign-in, since the person signs in with Google.
+ */
+const mcpOAuthFromEnv = (
+  env: Env,
+  base: Pick<AuthSettings, "baseURL" | "webOrigins">,
+  hasGoogle: boolean,
+): McpOAuthMethod | undefined => {
+  const raw = nonEmpty(env, "MCP_OAUTH")?.toLowerCase();
+  if (raw === undefined || raw === "off") return undefined;
+  if (!(MCP_OAUTH_METHODS as ReadonlyArray<string>).includes(raw)) {
+    throw new Error(
+      `MCP_OAUTH must be one of ${MCP_OAUTH_METHODS.join(", ")} or off, not "${raw}"`,
+    );
+  }
+  if (!base.baseURL || !hasGoogle || !base.webOrigins?.length) {
+    throw new Error(
+      "MCP_OAUTH needs PUBLIC_URL, WEB_ORIGIN and GOOGLE_CLIENT_ID with GOOGLE_CLIENT_SECRET: people sign in with Google",
+    );
+  }
+  return raw as McpOAuthMethod;
+};
+
+/**
  * Better Auth settings from env. BETTER_AUTH_SECRET is required. ADMIN_EMAIL with
  * ADMIN_PASSWORD seeds an operator who can sign in to the dashboard. GOOGLE_ALLOWED_DOMAINS
  * limits Google sign-in to those Workspace domains and lets anyone at them in.
@@ -52,6 +83,7 @@ export const authConfigFromEnv = (
   const adminEmail = nonEmpty(env, "ADMIN_EMAIL");
   const adminPassword = nonEmpty(env, "ADMIN_PASSWORD");
   if (adminEmail && !adminPassword) throw new Error("ADMIN_EMAIL is set without ADMIN_PASSWORD");
+  const mcpOAuth = mcpOAuthFromEnv(env, base, google !== undefined);
   return {
     ...base,
     secret: requiredEnv(
@@ -66,5 +98,6 @@ export const authConfigFromEnv = (
     ...(github && { github }),
     ...(clickup && { clickup }),
     ...(discord && { discord }),
+    ...(mcpOAuth && { mcpOAuth }),
   };
 };

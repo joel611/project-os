@@ -10,7 +10,7 @@ import { httpRoutes, type HttpDeps } from "./http/routes.ts";
 import { mcpRoutes, type McpRuntime } from "./mcp/server.ts";
 import { runRoutes } from "./runs/routes.ts";
 import { skillRoutes } from "./skills/routes.ts";
-import { refuseNonWorker } from "./worker-access.ts";
+import { refuseNonMcp, refuseNonWorker } from "./worker-access.ts";
 
 export interface AppDeps {
   /** Who is calling; every route but the public ones and /mcp is refused without someone. */
@@ -37,6 +37,8 @@ export interface AppDeps {
   readonly connect?: ConnectDeps;
   /** The Members page's data (`GET /members`), from the auth instance. Omitted: 501. */
   readonly members?: HttpDeps["members"];
+  /** A person's `mcp.json` details (`GET /me/mcp`), from the auth instance. Omitted: 404. */
+  readonly mcpConnection?: HttpDeps["mcpConnection"];
   /** Changes a dashboard user's role (`POST /members/:key/role`), from the auth instance. */
   readonly setRole?: HttpDeps["setRole"];
   /** Shared connector accounts (`/shared-accounts`), from the auth instance. Omitted: 501. */
@@ -65,7 +67,10 @@ export const parseOrigins = (raw: string | undefined): ReadonlyArray<string> =>
 export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps: AppDeps) => {
   const base = new Elysia(options).onBeforeHandle(async ({ request, route, set }) => {
     if (policyFor(request.method, route) === "worker") {
-      return refuseNonWorker(deps.mcp, { request, route, set });
+      const context = { request, route, set };
+      return route === "/mcp"
+        ? refuseNonMcp(deps.mcp, deps.access, context)
+        : refuseNonWorker(deps.mcp, context);
     }
     const denied = await deny(deps.access, request, route);
     if (!denied) return;
@@ -90,6 +95,7 @@ export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps
         httpRoutes({
           ...deps.http,
           ...(deps.members && { members: deps.members }),
+          ...(deps.mcpConnection && { mcpConnection: deps.mcpConnection }),
           ...(deps.setRole && { setRole: deps.setRole }),
           ...(deps.sharedAccounts && { sharedAccounts: deps.sharedAccounts }),
           ...(deps.emailDigest && { emailDigest: true }),
@@ -109,7 +115,7 @@ export const createApp = (options: ConstructorParameters<typeof Elysia>[0], deps
   const proxy = deps.credentialProxy;
   const withMcp = withDrafts
     .use(
-      mcpRoutes(deps.mcp, {
+      mcpRoutes(deps.mcp, deps.access, {
         credentialProxy: proxy !== undefined,
         ...(deps.experimentalMcpSkills && { experimentalSkills: true }),
       }),

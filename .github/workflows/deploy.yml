@@ -68,6 +68,7 @@ jobs:
           DISCORD_REQUIRE_MENTION: ${{ vars.DISCORD_REQUIRE_MENTION }}
           ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
           GOOGLE_ALLOWED_DOMAINS: ${{ vars.GOOGLE_ALLOWED_DOMAINS }}
+          MCP_OAUTH: ${{ vars.MCP_OAUTH }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GITHUB_CLIENT_ID: ${{ vars.GH_CLIENT_ID }}
           CLICKUP_CLIENT_ID: ${{ vars.CLICKUP_CLIENT_ID }}

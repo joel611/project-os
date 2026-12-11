@@ -111,6 +111,35 @@ GOOGLE_ALLOWED_DOMAINS=acme.com
 
 Once it's set, Google sign-in takes only accounts of those domains, and anyone at them gets in. The Coordinator checks Google's `hd` (hosted domain) claim as well as the email, so a personal Google account registered with an `@acme.com` address is refused. Emails in `ADMIN_EMAILS` outside those domains are refused too. The `ADMIN_EMAIL` operator can always sign in with the password. With one domain, Google's account chooser also shows only that domain's accounts. Linking Google Drive with `/connect` isn't affected.
 
+### Let a developer's coding agent use Project knowledge
+
+A signed-in dashboard user can connect their own coding agent to `/mcp` and read and update a Project's knowledge, with no Ticket. They get only the knowledge tools (`kb_*`, `project_memory_*`, `project_sources_list`) and `project_for_repo`, which finds the Project for a git remote. Their role needs `knowledge:read` to read and `knowledge:update` to write, so today only admins.
+
+Set `MCP_OAUTH` to let an agent sign in with OAuth: it opens your browser, you sign in with Google, then approve the agent on the Coordinator's approval page. It needs `PUBLIC_URL`, `WEB_ORIGIN` and Google sign-in. The value picks how the agent registers:
+
+| Value  | The agent registers by                                         | Use it for                    |
+| ------ | -------------------------------------------------------------- | ----------------------------- |
+| `cimd` | naming itself with an HTTPS URL to its metadata document       | current MCP clients         |
+| `dcr`  | calling the Coordinator's registration endpoint (no sign-in)   | older clients                 |
+
+Each person gets their own OAuth client. The dashboard's **Connect an agent** page shows an `mcp.json` with their client id, ready to copy into a project's `.vscode/mcp.json` or their editor's user-level `mcp.json`:
+
+```json
+{
+  "servers": {
+    "project-os": {
+      "type": "http",
+      "url": "https://coordinator.example.com/mcp",
+      "oauth": { "clientId": "THEIR_CLIENT_ID" }
+    }
+  }
+}
+```
+
+The client takes any loopback port for its callback, so an agent that picks a free port still signs in.
+
+Unset, `/mcp` takes Worker tokens and a dashboard session token as a Bearer token only. An OAuth access token reaches `/mcp` and nothing else.
+
 ### Discord members on the dashboard
 
 Anyone on Discord can also sign in to see **My tickets**: the tickets they asked for or wrote in (in the channel, the ticket's thread, or by answering its prompts). Nothing else of the dashboard is theirs. They run `/dashboard` in Discord, open the Google link it gives them (the same one-time link as `/connect provider:Google`), and then choose **Continue with Google** on the dashboard with that same Google account. The Coordinator matches the Google account id, not the email, to the Discord user who linked it. This works outside `ADMIN_EMAILS` and `GOOGLE_ALLOWED_DOMAINS`, since `DISCORD_MEMBER_ROLE_IDS` already decides who may use the bot. `/disconnect provider:Google` ends their dashboard access too. Operators whose Google account is linked the same way also get **My tickets** next to everything else. `/dashboard` needs `WEB_ORIGIN` set.

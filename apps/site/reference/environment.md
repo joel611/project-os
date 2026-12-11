@@ -95,6 +95,7 @@ See [Google](../connectors/google.md#set-up), [GitHub](../connectors/github.md#s
 | `GOOGLE_CLIENT_ID`       | No       |         | Google OAuth web client: Drive linking, and dashboard sign-in with Google                                     |
 | `GOOGLE_CLIENT_SECRET`   | No       |         | Its secret                                                                                                    |
 | `GOOGLE_ALLOWED_DOMAINS` | No       |         | Workspace domains, comma-separated. Set, anyone at them may sign in and every other Google account is refused |
+| `MCP_OAUTH`              | No       | `off`   | `cimd` or `dcr`: lets a developer's coding agent sign in to `/mcp` with OAuth and use Project knowledge. Picks how the agent registers (`cimd`: a metadata URL, what MCP specifies; `dcr`: it registers itself). Needs `PUBLIC_URL`, `WEB_ORIGIN` and Google sign-in |
 | `GITHUB_CLIENT_ID`       | No       |         | GitHub App (not an OAuth App) client id                                                                       |
 | `GITHUB_CLIENT_SECRET`   | No       |         | Its secret                                                                                                    |
 | `CLICKUP_CLIENT_ID`      | No       |         | ClickUp app client id, for task attachments too big for Discord                                               |

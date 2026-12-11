@@ -181,6 +181,7 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     auth,
     members: () => auth.members(),
     setRole: (userId, role) => auth.setRole(userId, role),
+    ...(auth.mcpOAuth && { mcpConnection: auth.mcpOAuth.connection }),
     ...(sharedAccounts && { sharedAccounts }),
     ...(connections && { connect: connections }),
     emailDigest,

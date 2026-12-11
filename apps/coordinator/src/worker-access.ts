@@ -1,6 +1,6 @@
-import { authenticateCaller, type McpCaller } from "@project-os/core";
+import { authenticateCaller, type McpCaller, type McpPrincipal } from "@project-os/core";
 import { Effect } from "effect";
-import { bearerToken } from "./access.ts";
+import { type Access, bearerToken } from "./access.ts";
 import type { McpRuntime } from "./mcp/server.ts";
 import type { McpServices } from "./mcp/tools.ts";
 
@@ -36,14 +36,51 @@ const workerCaller = (runtime: McpRuntime, request: Request): Promise<McpCaller 
   return found;
 };
 
+const seenPrincipal = new WeakMap<Request, Promise<McpPrincipal | undefined>>();
+
+/**
+ * Who `/mcp` admits: a Worker by its device secret or sandbox token (tried first), else a
+ * dashboard user signed in with Google, who is a person. Members and outsiders are refused.
+ */
+const mcpCaller = (
+  runtime: McpRuntime,
+  access: Access,
+  request: Request,
+): Promise<McpPrincipal | undefined> => {
+  let found = seenPrincipal.get(request);
+  if (!found) {
+    found = workerCaller(runtime, request).then(async (worker) => {
+      if (worker) return worker;
+      const session = await access.caller(request);
+      const caller = session.kind === "user" ? session : await access.oauthCaller?.(request);
+      return caller?.kind === "user"
+        ? ({ id: caller.userId, kind: "person", role: caller.role } satisfies McpPrincipal)
+        : undefined;
+    });
+    seenPrincipal.set(request, found);
+  }
+  return found;
+};
+
 const unauthorized = () => ({
   error: "Unauthorized",
   message: "Send your MCP token as a Bearer token.",
 });
 
 /** The 401 each route has always sent: deployed Watchers and sandboxes read these. */
-const refusal = ({ route, set }: WorkerRequest) => {
-  if (route === "/mcp") return Response.json({ error: "Unauthorized" }, { status: 401 });
+const refusal = ({ route, set }: WorkerRequest, resourceMetadataUrl?: string) => {
+  if (route === "/mcp") {
+    // MCP OAuth clients find the authorization server from this challenge (RFC 9728).
+    return Response.json(
+      { error: "Unauthorized" },
+      {
+        status: 401,
+        ...(resourceMetadataUrl && {
+          headers: { "www-authenticate": `Bearer resource_metadata="${resourceMetadataUrl}"` },
+        }),
+      },
+    );
+  }
   if (route === "/egress/:service/*") return Response.json(unauthorized(), { status: 401 });
   set.status = 401;
   return unauthorized();
@@ -55,6 +92,28 @@ const refusal = ({ route, set }: WorkerRequest) => {
  */
 export const refuseNonWorker = async (runtime: McpRuntime | undefined, context: WorkerRequest) =>
   runtime && (await workerCaller(runtime, context.request)) ? undefined : refusal(context);
+
+/** `/mcp`'s guard: like `refuseNonWorker`, but a signed-in dashboard user is admitted too. */
+export const refuseNonMcp = async (
+  runtime: McpRuntime | undefined,
+  access: Access,
+  context: WorkerRequest,
+) =>
+  runtime && (await mcpCaller(runtime, access, context.request))
+    ? undefined
+    : refusal(context, access.mcpResourceMetadataUrl);
+
+/** `/mcp`'s handler: `handle` runs for a Worker or a signed-in person, and is given who. */
+export const asMcpCaller =
+  <Context extends WorkerRequest, Result>(
+    runtime: McpRuntime,
+    access: Access,
+    handle: (context: Context, caller: McpPrincipal) => Result,
+  ) =>
+  async (context: Context) => {
+    const caller = await mcpCaller(runtime, access, context.request);
+    return caller ? handle(context, caller) : refusal(context, access.mcpResourceMetadataUrl);
+  };
 
 /** A `worker` route's handler: `handle` runs only for a valid Worker, and is given who it is. */
 export const asWorker =

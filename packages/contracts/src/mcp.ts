@@ -123,6 +123,20 @@ export const ProjectSourcesListOutput = Schema.Struct({
   sources: Schema.Array(ProjectSourceSummary),
 });
 
+/** `GET /me/mcp`: what a person puts in their coding agent's `mcp.json` to reach `/mcp`. */
+export const McpConnection = Schema.Struct({
+  url: Schema.String,
+  /** The OAuth client made for this person. */
+  clientId: Schema.String,
+});
+export type McpConnection = typeof McpConnection.Type;
+
+/** A developer's coding agent reads `git remote get-url origin` and passes it here. */
+export const ProjectForRepoInput = Schema.Struct({ remoteUrl: Schema.String });
+export const ProjectForRepoOutput = Schema.Struct({
+  project: Schema.NullOr(Schema.Struct({ id: Id, name: Schema.String })),
+});
+
 export const WorkerHeartbeatInput = Schema.Struct({
   workerId: Id,
   workerType: WorkerType,

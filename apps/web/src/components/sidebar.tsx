@@ -10,6 +10,7 @@ import {
   Monitor,
   Moon,
   Network,
+  Plug,
   ScrollText,
   Sparkles,
   Users,
@@ -271,6 +272,10 @@ const SidebarBody = () => {
             <Link to="/members" className={NAV_ITEM} activeProps={{ className: NAV_ACTIVE }}>
               <Users className="size-4 shrink-0" />
               Members
+            </Link>
+            <Link to="/mcp" className={NAV_ITEM} activeProps={{ className: NAV_ACTIVE }}>
+              <Plug className="size-4 shrink-0" />
+              Connect an agent
             </Link>
             <MyTicketsLink />
             <EmailLink />

@@ -8,11 +8,17 @@ import { Effect, ManagedRuntime } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { type Access, ROUTE_POLICY } from "./access.ts";
 import { createApp } from "./app.ts";
+import { asWorker } from "./worker-access.ts";
 import type { McpRuntime } from "./mcp/server.ts";
 
 // The dashboard's idea of a caller must not matter on a `worker` route: an admin gets no further.
+// Only `/mcp` also admits a signed-in dashboard user, as a person.
+const ADMIN = "Bearer admin-session";
 const access: Access = {
-  caller: async () => ({ kind: "user", userId: "u-op", name: "Op", role: "admin" }),
+  caller: async (request) =>
+    request.headers.get("authorization") === ADMIN
+      ? { kind: "user", userId: "u-op", name: "Op", role: "admin" }
+      : { kind: "anonymous" },
   personOf: async () => undefined,
 };
 
@@ -84,6 +90,8 @@ describe("Worker access", () => {
         "Bearer nope",
         `Basic ${live}`,
         `Bearer ${expired}`,
+        // A dashboard admin's session is no Worker credential, except on /mcp.
+        ...(path === "/mcp" ? [] : [ADMIN]),
       ]) {
         const res = await coordinator.handle(request(method, path, authorization));
         expect(res.status).toBe(401);
@@ -93,6 +101,26 @@ describe("Worker access", () => {
       expect(upstream).not.toHaveBeenCalled();
     },
   );
+
+  it("refuses from the handler too when no Worker is calling", async () => {
+    const handle = vi.fn();
+    const res = await asWorker(
+      runtime as unknown as McpRuntime,
+      handle,
+    )({
+      request: request("POST", "/mcp", ADMIN),
+      route: "/mcp",
+      set: {},
+    });
+    expect(handle).not.toHaveBeenCalled();
+    expect((res as Response).status).toBe(401);
+  });
+
+  it("admits a signed-in dashboard user to /mcp as a person", async () => {
+    const res = await app().handle(request("POST", "/mcp", ADMIN));
+    expect(res.status).not.toBe(401);
+    expect(res.status).not.toBe(403);
+  });
 
   it("never runs a worker route whose handler doesn't ask who is calling", async () => {
     const handler = vi.fn(() => "ran");

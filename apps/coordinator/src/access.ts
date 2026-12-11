@@ -57,6 +57,12 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "GET /sign-in/providers": "public",
   "GET /sign-in/google": "public",
   "GET /sign-in/done": "public",
+  // MCP OAuth: discovery, and the pages Better Auth sends a person to. The signed query (and the
+  // session cookie, for consent) is the credential.
+  "GET /.well-known/*": "public",
+  "GET /oauth/login": "public",
+  "GET /oauth/consent": "public",
+  "POST /oauth/consent": "token",
   "GET /connect/done": "public",
   "GET /connect/discord/callback": "token",
   "GET /connect/:token": "public",
@@ -120,6 +126,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "GET /me": "member",
   "GET /me/tickets": "member",
   "GET /me/email": "member",
+  "GET /me/mcp": needs("knowledge", "read"),
   "GET /me/email/labels": "member",
   "POST /me/email/enabled": "member",
   "POST /me/email/:id/assign": "member",
@@ -192,6 +199,10 @@ export interface Access {
    * an Operator's Google sign-in is linked to. Undefined for anyone else.
    */
   readonly personOf: (caller: Caller) => Promise<Person | undefined>;
+  /** Who an MCP OAuth access token (never a session) says is calling `/mcp`, if an Operator. */
+  readonly oauthCaller?: (request: Request) => Promise<Caller | undefined>;
+  /** Where a refused `/mcp` call is sent to sign in with OAuth; undefined when it is off. */
+  readonly mcpResourceMetadataUrl?: string | undefined;
 }
 
 export const makeAccess = (deps: {
@@ -203,6 +214,13 @@ export const makeAccess = (deps: {
     readonly memberPerson?: (user: SessionUser) => Promise<Person | undefined>;
     /** The channel person an Operator's sign-in is linked to. */
     readonly linkedPerson?: (userId: string) => Promise<Person | undefined>;
+    /** MCP OAuth (`MCP_OAUTH`). Omitted: `/mcp` takes no OAuth access tokens. */
+    readonly mcpOAuth?:
+      | {
+          readonly resourceMetadataUrl: string;
+          readonly user: (token: string) => Promise<SessionUser | undefined>;
+        }
+      | undefined;
   };
 }): Access => {
   const resolve = async (request: Request): Promise<Caller> => {
@@ -218,7 +236,18 @@ export const makeAccess = (deps: {
     return person ? { kind: "member", userId: user.userId, person } : { kind: "outsider" };
   };
   const seen = new WeakMap<Request, Promise<Caller>>();
+  const mcpOAuth = deps.auth.mcpOAuth;
   return {
+    mcpResourceMetadataUrl: mcpOAuth?.resourceMetadataUrl,
+    // An MCP OAuth access token reaches `/mcp` only, never the dashboard API, so it is resolved
+    // here and not in `resolve`.
+    oauthCaller: async (request) => {
+      const token = bearerToken(request);
+      const user = token ? await mcpOAuth?.user(token) : undefined;
+      return user && deps.auth.isAllowed(user.email)
+        ? { kind: "user", userId: user.userId, name: user.name, role: user.role }
+        : undefined;
+    },
     caller: (request) => {
       let found = seen.get(request);
       if (!found) seen.set(request, (found = resolve(request)));

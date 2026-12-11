@@ -1,4 +1,4 @@
-import type { WorkerType } from "@project-os/contracts";
+import type { Role, WorkerType } from "@project-os/contracts";
 import { Effect, Option, Schema } from "effect";
 import {
   isSharedDevice,
@@ -139,6 +139,19 @@ export interface McpCaller {
   readonly id: string;
   readonly kind: "device" | "sandbox";
 }
+
+/**
+ * A developer signed in with Google, connecting their own coding agent. Not a Worker: it holds no
+ * Ticket, and reaches only the Project knowledge its dashboard `role` grants.
+ */
+export interface McpPerson {
+  readonly id: string;
+  readonly kind: "person";
+  readonly role: Role;
+}
+
+/** Whoever the `/mcp` credentials say is calling. */
+export type McpPrincipal = McpCaller | McpPerson;
 
 /** A registered device's secret or a sandbox session's token; undefined for anything else. */
 export const authenticateCaller = (token: string) =>
