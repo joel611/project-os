@@ -62,12 +62,13 @@ describe("dashboard roles", () => {
     const ada = await signIn();
     const admin = stack.operatorToken;
 
-    // Ada is a member: her own tickets only, and none of the operator routes.
+    // Ada is a member: her own tickets, the Projects, and none of the other operator routes.
     expect((await call(ada, "/me")).body).toMatchObject({
       role: "member",
-      permissions: { ticket: ["read-own"] },
+      permissions: { ticket: ["read-own"], project: ["read", "create"], source: ["create"] },
     });
-    for (const path of ["/projects", "/members", "/audit", "/workers", "/shared-accounts"]) {
+    expect((await call(ada, "/projects")).status).toBe(200);
+    for (const path of ["/members", "/audit", "/workers", "/shared-accounts"]) {
       expect((await call(ada, path)).status, path).toBe(403);
     }
     // The Knowledge base is admin-only, reads and writes alike.
@@ -94,7 +95,7 @@ describe("dashboard roles", () => {
       (await call(admin, `/members/${row.key}/role`, { method: "POST", json: { role: "admin" } }))
         .body,
     ).toEqual({ role: "admin" });
-    expect((await call(ada, "/projects")).status).toBe(200);
+    expect((await call(ada, "/members")).status).toBe(200);
     expect((await call(ada, "/me")).body.role).toBe("admin");
     expect((await call(ada, "/me")).body.permissions.knowledge).toEqual(["read", "update"]);
 

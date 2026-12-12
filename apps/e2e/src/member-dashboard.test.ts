@@ -219,5 +219,7 @@ describe("operator with a linked Discord identity", () => {
     // Ada is an admin from ADMIN_EMAILS, but has linked no Discord identity: nothing is hers yet.
     expect((await get(token, "/me")).body).toMatchObject({ role: "admin", person: null });
     expect((await get(token, "/me/tickets")).body).toEqual({ tickets: [], projects: [] });
+    // Their role still shows them every Project.
+    expect((await get(token, "/projects")).status).toBe(200);
   });
 });

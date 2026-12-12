@@ -141,12 +141,25 @@ describe("authorize", () => {
     const channelMember = { kind: "member", userId: "m", person: ADA } as const;
     const manageMembers = policyFor("POST", "/members/:key/role");
 
-    it("lets an admin do everything and a member only read their own tickets", () => {
+    it("lets an admin do everything, and a member read their own tickets and create Projects", () => {
       expect(authorize(manageMembers, admin)).toBeUndefined();
       expect(authorize(policyFor("GET", "/projects"), admin)).toBeUndefined();
       for (const [method, route] of [
         ["GET", "/projects"],
+        ["POST", "/projects"],
+        ["GET", "/projects/:id"],
         ["POST", "/projects/:id/sources"],
+      ] as const) {
+        expect(authorize(policyFor(method, route), operatorMember)).toBeUndefined();
+        // A channel member acts with the member role but is no Operator.
+        expect(authorize(policyFor(method, route), channelMember)).toMatchObject({ status: 403 });
+      }
+      for (const [method, route] of [
+        ["PATCH", "/projects/:id"],
+        ["POST", "/projects/:id/rename"],
+        ["PATCH", "/projects/:id/sources/:sourceId"],
+        ["DELETE", "/projects/:id/sources/:sourceId"],
+        ["GET", "/projects/:id/tickets"],
         ["GET", "/members"],
         ["GET", "/audit"],
         ["POST", "/shared-accounts"],

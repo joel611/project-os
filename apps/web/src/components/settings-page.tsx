@@ -6,7 +6,7 @@ import {
   suggestAlias,
 } from "@project-os/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Link2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState, type SyntheticEvent } from "react";
 import { api, ApiError, describeError, type ProjectDetail } from "@/api";
@@ -14,7 +14,7 @@ import { SLOW_MS } from "@/polling";
 import { Empty, QueryError } from "@/components/states";
 import { PROVIDER_META, SOURCE_META, sourceMeta } from "@/components/source";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +38,7 @@ import {
   type SourceInput,
   type SourceProvider,
 } from "@/model";
+import { useCan } from "@/viewer";
 
 const PANEL = "rounded-xl border bg-card p-6 shadow-card md:p-7";
 
@@ -215,6 +216,8 @@ const SourceRow = ({
   const { Icon, label } = sourceMeta(source.type);
   const url = sourceUrl(source);
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+  const canEdit = useCan("source", "update");
+  const canRemove = useCan("source", "delete");
   return (
     <li className="flex items-start gap-3 px-4 py-5 sm:gap-4 sm:px-6">
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
@@ -250,22 +253,26 @@ const SourceRow = ({
               replies here
             </Badge>
           )}
-          <button
-            type="button"
-            aria-label={`Edit ${source.alias}`}
-            onClick={() => setMode("edit")}
-            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Pencil className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label={`Remove ${source.alias}`}
-            onClick={() => setMode("remove")}
-            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              aria-label={`Edit ${source.alias}`}
+              onClick={() => setMode("edit")}
+              className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Pencil className="size-4" />
+            </button>
+          )}
+          {canRemove && (
+            <button
+              type="button"
+              aria-label={`Remove ${source.alias}`}
+              onClick={() => setMode("remove")}
+              className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          )}
           {url && (
             <a
               href={url}
@@ -698,6 +705,7 @@ const General = ({
 
 export const SettingsPage = ({ projectId }: { projectId: string }) => {
   const [notice, setNotice] = useState<string | null>(null);
+  const canUpdate = useCan("project", "update");
   const detail = useQuery({
     queryKey: ["project", projectId],
     queryFn: () => api.project(projectId),
@@ -725,23 +733,25 @@ export const SettingsPage = ({ projectId }: { projectId: string }) => {
         <QueryError error={detail.error} />
       ) : (
         <>
-          <Section
-            title="General"
-            hint="The name people see, instructions every worker gets with each ticket, and what the bot keeps from channel chat."
-          >
-            {/* Remount when the saved row changes so fields reset to what was saved. */}
-            {notice && (
-              <p role="status" className="mb-3 text-sm text-amber-600 dark:text-amber-400">
-                {notice}
-              </p>
-            )}
-            <General
-              key={detail.data.project.updatedAt}
-              project={detail.data.project}
-              sources={detail.data.sources}
-              onRenamed={setNotice}
-            />
-          </Section>
+          {canUpdate && (
+            <Section
+              title="General"
+              hint="The name people see, instructions every worker gets with each ticket, and what the bot keeps from channel chat."
+            >
+              {/* Remount when the saved row changes so fields reset to what was saved. */}
+              {notice && (
+                <p role="status" className="mb-3 text-sm text-amber-600 dark:text-amber-400">
+                  {notice}
+                </p>
+              )}
+              <General
+                key={detail.data.project.updatedAt}
+                project={detail.data.project}
+                sources={detail.data.sources}
+                onRenamed={setNotice}
+              />
+            </Section>
+          )}
           <Section
             title={`Sources · ${detail.data.sources.length}`}
             hint="Repos, Drive folders and channels this project uses. Workers refer to them by alias."
@@ -750,6 +760,111 @@ export const SettingsPage = ({ projectId }: { projectId: string }) => {
           </Section>
         </>
       )}
+    </div>
+  );
+};
+
+/** The New project form; opens the project once it exists, unless its channel failed. */
+export const NewProjectPage = () => {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [createChannel, setCreateChannel] = useState(true);
+  const create = useMutation({
+    mutationFn: () =>
+      api.createProject({ name: name.trim(), customInstructions: instructions, createChannel }),
+    onSuccess: async ({ project, channelError }) => {
+      await qc.invalidateQueries({ queryKey: ["projects"] });
+      if (channelError === null)
+        await navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
+    },
+  });
+  const channel = channelNameFrom(name);
+  const failed = create.data?.channelError ? create.data : null;
+
+  return (
+    <div className="flex flex-col gap-10">
+      <h1 className="text-[28px] leading-tight font-semibold tracking-tight">New project</h1>
+      <Section
+        title="General"
+        hint="The name people see, and instructions every worker gets with each ticket. Add repos, Drive folders and more channels from its settings."
+      >
+        {failed ? (
+          <div role="status" className={`${PANEL} flex flex-col gap-4`}>
+            <p className="text-sm">
+              Created <span className="font-medium">{failed.project.name}</span>, but its Discord
+              channel couldn't be created: {failed.channelError}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Link an existing channel as a source from its settings.
+            </p>
+            <Link
+              to="/projects/$projectId/settings"
+              params={{ projectId: failed.project.id }}
+              className={`${buttonVariants()} w-fit`}
+            >
+              Open settings
+            </Link>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate();
+            }}
+            className={`${PANEL} flex flex-col gap-5`}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-project-name">Name</Label>
+              <Input
+                id="new-project-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="new-project-instructions">Custom instructions (optional)</Label>
+              <Textarea
+                id="new-project-instructions"
+                rows={6}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+              />
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-primary"
+                checked={createChannel}
+                onChange={(e) => setCreateChannel(e.target.checked)}
+              />
+              <span>
+                Create Discord channel
+                <span className="block text-muted-foreground">
+                  {channel ? (
+                    <>
+                      Creates <span className="font-mono">#{channel}</span>
+                    </>
+                  ) : (
+                    "Creates a channel named after the project"
+                  )}{" "}
+                  and makes it where the bot replies. Untick to link an existing channel from
+                  settings instead.
+                </span>
+              </span>
+            </label>
+            <Problems lines={create.error ? [describeError(create.error)] : []} />
+            <div className="flex justify-end">
+              <Button type="submit" disabled={!name.trim() || create.isPending}>
+                {create.isPending ? "Creating…" : "Create project"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Section>
     </div>
   );
 };

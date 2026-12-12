@@ -32,9 +32,17 @@ export type Grants = { readonly [R in Resource]?: ReadonlyArray<Action<R>> };
 
 export const ROLE_GRANTS: Readonly<Record<Role, Grants>> = {
   admin: PERMISSION_STATEMENTS,
-  // A member sees only the Tickets they are involved in.
-  member: { ticket: ["read-own"] },
+  // A member sees only the Tickets they are involved in. They see every Project, and may create
+  // one and add sources to it; changing a Project or its sources is an admin's.
+  member: { ticket: ["read-own"], project: ["read", "create"], source: ["create"] },
 };
+
+/**
+ * What a channel person signed in with the Google account they linked holds: only the Tickets
+ * they are involved in. They act with the `member` role but are no Operator, so the
+ * Coordinator refuses them every route a role grants.
+ */
+export const CHANNEL_MEMBER_GRANTS: Grants = { ticket: ["read-own"] };
 
 export const isRole = (value: unknown): value is Role =>
   typeof value === "string" && (ROLES as ReadonlyArray<string>).includes(value);

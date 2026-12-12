@@ -44,8 +44,14 @@ const orgId = ensureOrg(dbPath, { id: "verify-org", name: "Verify Org" });
 // the Coordinator downloads it from here at intake (it allows the `localhost` host below).
 const cdnDir = join(dataDir, "cdn");
 mkdirSync(cdnDir, { recursive: true });
-createReplyApp(async (target, content) =>
-  appendFileSync(postedLog, JSON.stringify({ target, content }) + "\n"),
+let createdChannels = 0;
+createReplyApp(
+  async (target, content) => appendFileSync(postedLog, JSON.stringify({ target, content }) + "\n"),
+  // Discord lowercases and hyphenates text channel names.
+  async (name) => ({
+    channelId: `verify-new-${++createdChannels}`,
+    name: name.toLowerCase().replace(/\s+/g, "-"),
+  }),
 )
   .get("/cdn/:name", ({ params }) => Bun.file(join(cdnDir, params.name)))
   .listen(adapterPort);
@@ -121,7 +127,7 @@ const post = (path: string, body: unknown) =>
     body: JSON.stringify(body),
   }).then((r) => r.json() as Promise<any>);
 
-const project = await post("/projects", { orgId, name: "Verify Project" });
+const { project } = await post("/projects", { name: "Verify Project" });
 await post(`/projects/${project.id}/sources`, {
   type: "discord_channel",
   externalId: "verify-chan",
