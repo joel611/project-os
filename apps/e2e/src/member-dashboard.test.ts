@@ -190,7 +190,6 @@ describe("operator with a linked Discord identity", () => {
     await followConnectLink((await slash(ada, "connect", { provider: "google" })).content);
 
     const token = (await signIn())!;
-    await stack.setRole("ada@example.com", "admin");
     expect(await get(token, "/me")).toMatchObject({
       status: 200,
       body: {
@@ -217,8 +216,8 @@ describe("operator with a linked Discord identity", () => {
   it("has no tickets of their own without a linked identity", async () => {
     await start({ allowedEmails: ["ada@example.com"] });
     const token = (await signIn())!;
-    // A new sign-in is a member, and Ada has linked no Discord identity: nothing is hers yet.
-    expect((await get(token, "/me")).body).toMatchObject({ role: "member", person: null });
+    // Ada is an admin from ADMIN_EMAILS, but has linked no Discord identity: nothing is hers yet.
+    expect((await get(token, "/me")).body).toMatchObject({ role: "admin", person: null });
     expect((await get(token, "/me/tickets")).body).toEqual({ tickets: [], projects: [] });
     // Their role still shows them every Project.
     expect((await get(token, "/projects")).status).toBe(200);

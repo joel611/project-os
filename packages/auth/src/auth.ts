@@ -95,7 +95,7 @@ export interface AuthConfig {
   readonly secret: string;
   /** Origins the web dashboard is served from; it signs in from there. */
   readonly webOrigins?: ReadonlyArray<string>;
-  /** Emails that may use the dashboard and its API, besides `admin`. */
+  /** Emails that may use the dashboard and its API, besides `admin`. Each starts as an admin. */
   readonly allowedEmails?: ReadonlyArray<string>;
   /**
    * Google Workspace domains (`acme.com`). Set, Google sign-in takes only accounts of these
@@ -398,12 +398,19 @@ const betterAuthFor = (
         create: {
           // Users are operators on the allowlist, people's channel identities for linking, or the
           // placeholder users shared accounts hang their tokens on.
-          before: async (user) =>
-            isOperator(user.email) ||
-            isChannelIdentityEmail(user.email) ||
-            isSharedAccountEmail(user.email)
+          before: async (user) => {
+            if (isOperator(user.email)) {
+              // `allowedEmails` start as admins, and anyone let in by `allowedDomains` as a
+              // member. Only creation sets it, so a later change on the Members page sticks.
+              const listed = (config.allowedEmails ?? []).some(
+                (e) => lower(e) === lower(user.email),
+              );
+              return listed ? { data: { role: "admin" } } : undefined;
+            }
+            return isChannelIdentityEmail(user.email) || isSharedAccountEmail(user.email)
               ? undefined
-              : false,
+              : false;
+          },
         },
       },
       account: {

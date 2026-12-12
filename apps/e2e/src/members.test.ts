@@ -58,7 +58,6 @@ describe("members", () => {
     await start(["ada@example.com"]);
     // Ada signs in to the dashboard, then links Google and GitHub from Discord.
     const token = await signIn();
-    await stack.setRole("ada@example.com", "admin");
     await connect(ada, "google");
     await connect(ada, "github");
 
@@ -81,7 +80,6 @@ describe("members", () => {
   it("keeps people apart and shows what is missing", async () => {
     await start(["ada@example.com"]);
     const token = await signIn();
-    await stack.setRole("ada@example.com", "admin");
     // Bob links GitHub only, with a different Google account never used on the dashboard.
     stack.oauth!.sub = "google-bob";
     stack.oauth!.email = "bob@example.com";
