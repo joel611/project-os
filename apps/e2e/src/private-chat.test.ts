@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { IntentClassifier } from "@project-os/core";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -125,6 +126,8 @@ describe("private chat", () => {
     const stream = readStream(token, `/me/chats/${ticketId}/stream`, (frames) =>
       frames.some((f) => f.startsWith("event: message") && f.includes("Q4 summary")),
     );
+    // One quiet poll first, then the work lands.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     await workTicket("Q4 summary: ship the beta");
     const frames = await stream;
     expect(frames[0]).toMatch(/^event: snapshot/);
@@ -158,6 +161,39 @@ describe("private chat", () => {
     expect(again.body.ticket.status).not.toBe("completed");
     expect(again.body.messages.filter((m: any) => m.role === "member")).toHaveLength(2);
     expect(stack.posted).toEqual([]);
+  });
+
+  it("turns away an Operator token with no linked person, and bodies that don't fit", async () => {
+    const op = stack.operatorToken;
+    expect((await call(op, "GET", "/me/chats")).body).toEqual({ chats: [] });
+    expect((await call(op, "POST", "/me/chats", { projectId, content: "x" })).status).toBe(403);
+    expect((await call(op, "GET", "/me/chats/t1")).status).toBe(404);
+    expect((await call(op, "POST", "/me/chats/t1/messages", { content: "x" })).status).toBe(404);
+    expect((await call(op, "GET", "/me/chats/t1/stream")).status).toBe(404);
+
+    const token = await signInAs(ada, "google-ada", "ada@example.com");
+    expect((await call(token, "POST", "/me/chats", { projectId })).status).toBe(400);
+    const { body } = await call(token, "POST", "/me/chats", { projectId, content: "ok" });
+    expect((await call(token, "POST", `/me/chats/${body.ticket.id}/messages`, {})).status).toBe(
+      400,
+    );
+  });
+
+  it("ends the stream when the Coordinator can no longer read the chat", async () => {
+    const token = await signInAs(ada, "google-ada", "ada@example.com");
+    const { body } = await call(token, "POST", "/me/chats", { projectId, content: "x" });
+    const res = await fetch(`${stack.url}/me/chats/${body.ticket.id}/stream`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const reader = res.body!.getReader();
+    await reader.read();
+    // The database goes away: the next read fails and the stream closes instead of hanging.
+    const db = new Database(stack.dbPath);
+    db.run("DROP TABLE chat_messages");
+    db.close();
+    let closed = false;
+    for (let i = 0; i < 20 && !closed; i++) closed = (await reader.read()).done;
+    expect(closed).toBe(true);
   });
 
   it("keeps a chat private to its owner", async () => {

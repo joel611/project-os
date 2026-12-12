@@ -7,7 +7,6 @@ import {
   Clock,
   IdGenerator,
   type Person,
-  PromptSendFailed,
   ProjectRepository,
   TicketRepository,
 } from "../ports/index.ts";
@@ -44,10 +43,7 @@ const append = (ticketId: string, role: ChatRole, content: string) =>
 const ownsChat = (ticketId: string, person: Person) =>
   Effect.map(
     Effect.flatMap(TicketRepository, (t) => t.findThread(ticketId)),
-    (thread) =>
-      thread?.channelType === "chat" &&
-      thread.channelId === person.id &&
-      person.channelType !== "chat",
+    (thread) => thread?.channelType === "chat" && thread.channelId === person.id,
   );
 
 /**
@@ -177,10 +173,10 @@ export const sendChatMessage = (input: {
         by: { type: "person", id: person.id, name: person.name ?? null },
         at,
       });
-      if (reopened) {
+      if (reopened !== undefined) {
         const placement = yield* placeOrQueue({
           ticketId,
-          requester: reopened.requester ?? { channelType: person.channelType, id: person.id },
+          requester: { channelType: person.channelType, id: person.id },
           routing: input.routing,
           at,
         });
@@ -198,8 +194,8 @@ export const sendChatMessage = (input: {
 
 /**
  * Wraps the real gateway so replies for `chat` go into the chat's history, and every other
- * channel passes through. A chat has no threads, reactions, files to fetch, or buttons: a
- * question to the member is posted as text and answered by writing back.
+ * channel passes through. A chat has no buttons: a question to the member is posted as text
+ * and answered by writing back.
  */
 export const withChatChannel = (
   inner: typeof ChannelGateway.Service,
@@ -219,28 +215,25 @@ export const withChatChannel = (
         yield* chats.append({ id, ticketId, role: "coordinator", content, createdAt });
         return id;
       });
+    // A chat's replies always name the ticket as their thread (`ticketChannel`).
+    const chatTicket = (target: { channelType: string; threadId?: string | undefined }) =>
+      target.channelType === "chat" ? target.threadId : undefined;
     return {
       ...inner,
-      send: (reply) =>
-        reply.channelType === "chat" && reply.threadId !== undefined
-          ? Effect.asVoid(say(reply.threadId, reply.content))
-          : inner.send(reply),
-      ask: (request) =>
-        request.channelType === "chat" && request.threadId !== undefined
-          ? Effect.map(
-              say(
-                request.threadId,
-                [request.content, ...request.options.map((o) => `- ${o}`)].join("\n"),
-              ),
+      send: (reply) => {
+        const ticketId = chatTicket(reply);
+        return ticketId === undefined
+          ? inner.send(reply)
+          : Effect.asVoid(say(ticketId, reply.content));
+      },
+      ask: (request) => {
+        const ticketId = chatTicket(request);
+        return ticketId === undefined
+          ? inner.ask(request)
+          : Effect.map(
+              say(ticketId, [request.content, ...request.options.map((o) => `- ${o}`)].join("\n")),
               (messageId) => ({ messageId }),
-            )
-          : request.channelType === "chat"
-            ? Effect.fail(
-                new PromptSendFailed({
-                  channelType: "chat",
-                  message: "a chat prompt needs a ticket",
-                }),
-              )
-            : inner.ask(request),
+            );
+      },
     };
   });

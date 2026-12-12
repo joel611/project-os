@@ -150,61 +150,39 @@ type ChatSnapshot = {
 
 const encoder = new TextEncoder();
 const POLL_MS = 1000;
-const KEEPALIVE_EVERY = 15;
 
 /**
  * A `text/event-stream` of a chat: `snapshot` once, then a `message` per new message and a
  * `status` when the ticket's status changes. Ends when the client goes away.
  */
-const chatEventStream = (
-  signal: AbortSignal,
-  first: ChatSnapshot,
-  read: () => Promise<ChatSnapshot>,
-): Response => {
+const chatEventStream = (first: ChatSnapshot, read: () => Promise<ChatSnapshot>): Response => {
   const frame = (event: string, data: unknown) =>
     encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  let timer: ReturnType<typeof setInterval> | undefined;
-  const stop = () => clearInterval(timer);
+  let seen = new Set(first.messages.map((m) => m.id));
+  let status = first.ticket.status;
   return new Response(
     new ReadableStream<Uint8Array>({
-      start(controller) {
-        let seen = new Set(first.messages.map((m) => m.id));
-        let status = first.ticket.status;
-        let ticks = 0;
-        let busy = false;
-        controller.enqueue(frame("snapshot", first));
-        timer = setInterval(async () => {
-          if (busy || signal.aborted) return;
-          busy = true;
-          try {
-            const now = await read();
-            for (const m of now.messages) {
-              if (!seen.has(m.id)) controller.enqueue(frame("message", m));
-            }
-            seen = new Set(now.messages.map((m) => m.id));
-            if (now.ticket.status !== status) {
-              status = now.ticket.status;
-              controller.enqueue(frame("status", now.ticket));
-            }
-            if (++ticks % KEEPALIVE_EVERY === 0)
-              controller.enqueue(encoder.encode(": keepalive\n\n"));
-          } catch {
-            stop();
-            controller.close();
-          } finally {
-            busy = false;
+      start: (controller) => controller.enqueue(frame("snapshot", first)),
+      // Called again each time the client has taken what was queued, so a client that goes away
+      // (`cancel`) stops the polling and a slow one is never flooded.
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        try {
+          const now = await read();
+          for (const m of now.messages) {
+            if (!seen.has(m.id)) controller.enqueue(frame("message", m));
           }
-        }, POLL_MS);
-        signal.addEventListener("abort", () => {
-          stop();
-          try {
-            controller.close();
-          } catch {
-            // already closed
+          seen = new Set(now.messages.map((m) => m.id));
+          if (now.ticket.status !== status) {
+            status = now.ticket.status;
+            controller.enqueue(frame("status", now.ticket));
           }
-        });
+          // A comment each poll keeps proxies from closing a quiet stream.
+          controller.enqueue(encoder.encode(": keepalive\n\n"));
+        } catch {
+          controller.close();
+        }
       },
-      cancel: stop,
     }),
     {
       headers: {
@@ -431,7 +409,7 @@ export const httpRoutes = ({
           set.status = 404;
           return { error: "TicketNotFound" };
         }
-        return chatEventStream(request.signal, first.body as ChatSnapshot, () =>
+        return chatEventStream(first.body as ChatSnapshot, () =>
           run(Effect.orDie(getMyChat(params.ticketId, person))),
         );
       })
