@@ -1,5 +1,6 @@
 import type {
   ChannelMessage,
+  ChatMessage,
   AuditEntry,
   AuditKind,
   ChannelType,
@@ -247,6 +248,15 @@ export class ChannelMessageRepository extends Context.Service<
     readonly removeSentBefore: (at: string) => Effect.Effect<number>;
   }
 >()("@project-os/core/ChannelMessageRepository") {}
+
+/** What was said in members' private chats, oldest first. A chat is a Ticket's thread. */
+export class ChatMessageRepository extends Context.Service<
+  ChatMessageRepository,
+  {
+    readonly append: (message: ChatMessage) => Effect.Effect<void>;
+    readonly list: (ticketId: string) => Effect.Effect<ReadonlyArray<ChatMessage>>;
+  }
+>()("@project-os/core/ChatMessageRepository") {}
 
 /** Filters for reading the audit log; entries come newest first. */
 export interface AuditQuery {
