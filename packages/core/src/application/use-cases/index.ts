@@ -38,3 +38,4 @@ export * from "./email-redact.ts";
 export * from "./email-task.ts";
 export * from "./knowledge-base.ts";
 export * from "./knowledge-maintain.ts";
+export * from "./chat.ts";

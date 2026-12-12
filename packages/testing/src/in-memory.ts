@@ -9,6 +9,7 @@ import {
   WikiMaintainer,
   ChannelDigestError,
   ChannelMessageRepository,
+  ChatMessageRepository,
   type DigestPoint,
   ChannelGateway,
   claimTicket,
@@ -66,6 +67,7 @@ import {
 } from "@project-os/core";
 import {
   type ChannelMessage,
+  type ChatMessage,
   type AuditEntry,
   type Run,
   type ConnectionProvider,
@@ -374,6 +376,14 @@ export const AuditLogRepositoryInMemory = Layer.sync(AuditLogRepository, () => {
         for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.entry.at < at) rows.splice(i, 1);
         return before - rows.length;
       }),
+  };
+});
+
+export const ChatMessageRepositoryInMemory = Layer.sync(ChatMessageRepository, () => {
+  const rows: ChatMessage[] = [];
+  return {
+    append: (message) => Effect.sync(() => void rows.push(message)),
+    list: (ticketId) => Effect.sync(() => rows.filter((r) => r.ticketId === ticketId)),
   };
 });
 

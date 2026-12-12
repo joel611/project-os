@@ -6,7 +6,7 @@ import {
   SkillSource,
   WorkerLauncher,
 } from "@project-os/core";
-import { ChannelGateway } from "@project-os/core";
+import { ChannelGateway, withChatChannel } from "@project-os/core";
 import { Layer } from "effect";
 import { DrizzleBun, openLocalDb, SqliteLive } from "./database.ts";
 import { makeMemoryKeyValueStore } from "./kv.ts";
@@ -57,17 +57,19 @@ const KeyValueStoreMemory = Layer.sync(KeyValueStore, () => makeMemoryKeyValueSt
 const SchedulerTimer = Layer.succeed(Scheduler, makeTimerScheduler());
 
 /** Every core port for the local target (Bun + bun:sqlite), except IntentClassifier. */
-export const LocalLive = (config: LocalConfig) =>
-  Layer.mergeAll(
+export const LocalLive = (config: LocalConfig) => {
+  const sqlite = SqliteLive(config.dbPath);
+  return Layer.mergeAll(
     SystemClockLive,
     IdGeneratorUuid,
-    SqliteLive(config.dbPath),
+    sqlite,
     KeyValueStoreMemory,
     SchedulerTimer,
-    Layer.succeed(
+    // Replies for a member's private chat go to the chat, not an adapter.
+    Layer.effect(
       ChannelGateway,
-      makeHttpChannelGateway({ adapterUrls: config.adapterUrls, fetch }),
-    ),
+      withChatChannel(makeHttpChannelGateway({ adapterUrls: config.adapterUrls, fetch })),
+    ).pipe(Layer.provide(Layer.mergeAll(sqlite, SystemClockLive, IdGeneratorUuid))),
     AgentRuntimePending,
     SidekickPending,
     Layer.succeed(WorkerLauncher, config.workerLauncher ?? noopLauncher),
@@ -91,3 +93,4 @@ export const LocalLive = (config: LocalConfig) =>
         )
       : AssetStoreUnavailable,
   );
+};

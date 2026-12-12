@@ -10,11 +10,13 @@ export const MY_TICKETS_PATH = "/mine";
 const PROJECT_PAGE = /^\/projects\/[^/]+(\/settings)?$/;
 
 /**
- * Whether a member may be on this path: My tickets, its ticket pages, their own mailbox, and the
- * Project pages when `permissions` let them read Projects.
+ * Whether a member may be on this path: My tickets, its ticket pages, their own mailbox, chats,
+ * and the Project pages when `permissions` let them read Projects.
  */
 export const memberMayVisit = (pathname: string, permissions: PermissionMap = {}): boolean =>
   pathname === "/email" ||
+  pathname === "/chat" ||
+  pathname.startsWith("/chat/") ||
   pathname === MY_TICKETS_PATH ||
   pathname.startsWith(`${MY_TICKETS_PATH}/`) ||
   (allows(permissions, "project", "read") && PROJECT_PAGE.test(pathname));

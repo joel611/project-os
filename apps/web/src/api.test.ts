@@ -55,6 +55,66 @@ describe("makeApi", () => {
     expect(mine.calls).toEqual(["/api/me/tickets"]);
   });
 
+  it("starts and reads private chats, and opens a chat's event stream with the token", async () => {
+    const ticket = {
+      id: "t1",
+      projectId: "p1",
+      status: "open",
+      title: "plan",
+      intent: null,
+      inputSummary: "plan",
+      priority: null,
+      workerType: null,
+      workerId: null,
+      taskTypeId: null,
+      requester: null,
+      result: null,
+      error: null,
+      createdAt: T,
+      assignedAt: null,
+      startedAt: null,
+      lastActivityAt: T,
+      completedAt: null,
+      updatedAt: T,
+    };
+    const view = { ticket, messages: [] };
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return new Response(
+        JSON.stringify(
+          url.endsWith("/me/projects")
+            ? { projects: [{ id: "p1", name: "Acme" }] }
+            : url.endsWith("/me/chats")
+              ? init?.method === "POST"
+                ? view
+                : { chats: [ticket] }
+              : view,
+        ),
+      );
+    }) as typeof fetch;
+    const api = makeApi(fetchFn, "/api", { token: () => "tok", expired: () => {} });
+    expect(await api.chatProjects()).toEqual({ projects: [{ id: "p1", name: "Acme" }] });
+    expect((await api.myChats()).chats).toHaveLength(1);
+    expect(await api.startChat("p1", "plan")).toEqual(view);
+    expect(await api.myChat("t 1")).toEqual(view);
+    expect(await api.sendChatMessage("t1", "more")).toEqual(view);
+    const controller = new AbortController();
+    await api.openChatStream("t 1", controller.signal);
+    expect(calls.map(([url]) => url)).toEqual([
+      "/api/me/projects",
+      "/api/me/chats",
+      "/api/me/chats",
+      "/api/me/chats/t%201",
+      "/api/me/chats/t1/messages",
+      "/api/me/chats/t%201/stream",
+    ]);
+    expect(calls.at(-1)![1]).toMatchObject({ headers: { authorization: "Bearer tok" } });
+    const anonymous = makeApi(fetchFn, "/api", { token: () => null, expired: () => {} });
+    await anonymous.openChatStream("t1", controller.signal);
+    expect(calls.at(-1)![1]).toMatchObject({ headers: {} });
+  });
+
   it("reads and changes the signed-in person's mailbox", async () => {
     const mailbox = {
       available: true,

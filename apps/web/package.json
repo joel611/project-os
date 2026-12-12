@@ -9,7 +9,11 @@
     "preview": "vp preview"
   },
   "dependencies": {
-    "simple-icons": "^16.37.0"
+    "@openuidev/react-headless": "^0.20.3",
+    "@openuidev/react-lang": "^1.3.0",
+    "@openuidev/react-ui": "^0.20.3",
+    "simple-icons": "^16.37.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@base-ui/react": "^1.9.0",

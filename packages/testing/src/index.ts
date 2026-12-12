@@ -12,6 +12,7 @@ import { EmailRepositoryInMemory, makeEmailClassifierFake, makeEmailSourceFake }
 import {
   AgentRuntimeEcho,
   ChannelMessageRepositoryInMemory,
+  ChatMessageRepositoryInMemory,
   IdGeneratorSequential,
   IntentClassifierFake,
   KeyValueStoreInMemory,
@@ -119,6 +120,7 @@ export const makeTestLayer = (options?: {
     AuditLogRepositoryInMemory,
     RunRepositoryInMemory.pipe(Layer.provide(TicketRepositoryInMemory)),
     ChannelMessageRepositoryInMemory,
+    ChatMessageRepositoryInMemory,
     EmailRepositoryInMemory,
     emailSource.layer,
     emailClassifier.layer,

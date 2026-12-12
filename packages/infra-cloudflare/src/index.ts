@@ -3,6 +3,7 @@ import {
   type AgentRuntime,
   AssetStore,
   ChannelGateway,
+  withChatChannel,
   KeyValueStore,
   Scheduler,
   type Sidekick,
@@ -98,21 +99,25 @@ const SchedulerNoop = Layer.succeed(Scheduler, {
 });
 
 /** Every core port for the Cloudflare target (D1 + KV), except IntentClassifier. */
-export const CloudflareLive = (config: CloudflareConfig) =>
-  Layer.mergeAll(
+export const CloudflareLive = (config: CloudflareConfig) => {
+  const repositories = SqliteRepositories.pipe(Layer.provide(DrizzleD1(config.db)));
+  return Layer.mergeAll(
     SystemClockLive,
     IdGeneratorUuid,
-    SqliteRepositories.pipe(Layer.provide(DrizzleD1(config.db))),
+    repositories,
     Layer.succeed(KeyValueStore, makeWorkersKeyValueStore(config.kv)),
     SchedulerNoop,
-    Layer.succeed(
+    // Replies for a member's private chat go to the chat, not an adapter.
+    Layer.effect(
       ChannelGateway,
-      // workerd throws "Illegal invocation" when the global `fetch` is called detached.
-      makeHttpChannelGateway({
-        adapterUrls: config.adapterUrls,
-        fetch: config.adapterFetch ?? ((input, init) => fetch(input, init)),
-      }),
-    ),
+      withChatChannel(
+        makeHttpChannelGateway({
+          adapterUrls: config.adapterUrls,
+          // workerd throws "Illegal invocation" when the global `fetch` is called detached.
+          fetch: config.adapterFetch ?? ((input, init) => fetch(input, init)),
+        }),
+      ),
+    ).pipe(Layer.provide(Layer.mergeAll(repositories, SystemClockLive, IdGeneratorUuid))),
     config.agent ?? Layer.merge(AgentRuntimePending, SidekickPending),
     Layer.succeed(WorkerLauncher, config.workerLauncher ?? noopLauncher),
     UserConnectionsUnavailable,
@@ -132,3 +137,4 @@ export const CloudflareLive = (config: CloudflareConfig) =>
         )
       : AssetStoreUnavailable,
   );
+};
