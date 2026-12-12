@@ -6,9 +6,11 @@ import { SLOW_MS } from "./polling.ts";
 /** Where a member lands: the one page of the dashboard that is theirs. */
 export const MY_TICKETS_PATH = "/mine";
 
-/** Whether a member may be on this path: My tickets, its ticket pages, and their own mailbox. */
+/** Whether a member may be on this path: My tickets, its ticket pages, their mailbox and chats. */
 export const memberMayVisit = (pathname: string): boolean =>
   pathname === "/email" ||
+  pathname === "/chat" ||
+  pathname.startsWith("/chat/") ||
   pathname === MY_TICKETS_PATH ||
   pathname.startsWith(`${MY_TICKETS_PATH}/`);
 

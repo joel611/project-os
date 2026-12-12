@@ -114,6 +114,9 @@ describe("private chat", () => {
   it("runs a chat to a result without touching the project's Discord channel", async () => {
     const token = await signInAs(ada, "google-ada", "ada@example.com");
 
+    const projects = await call(token, "GET", "/me/projects");
+    expect(projects.body.projects.map((p: { id: string }) => p.id)).toEqual([projectId]);
+
     const started = await call(token, "POST", "/me/chats", {
       projectId,
       content: "draft a summary of the Q4 plan",

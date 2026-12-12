@@ -11,6 +11,9 @@ describe("memberMayVisit", () => {
     expect(memberMayVisit("/mine")).toBe(true);
     expect(memberMayVisit("/mine/tickets/t1")).toBe(true);
     expect(memberMayVisit("/email")).toBe(true);
+    expect(memberMayVisit("/chat")).toBe(true);
+    expect(memberMayVisit("/chat/t1")).toBe(true);
+    expect(memberMayVisit("/chatty")).toBe(false);
     expect(memberMayVisit("/")).toBe(false);
     expect(memberMayVisit("/projects/p1")).toBe(false);
     expect(memberMayVisit("/minefield")).toBe(false);

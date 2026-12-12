@@ -11,12 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
+import { Route as ChatRouteImport } from './routes/chat'
 import { Route as EmailRouteImport } from './routes/email'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MembersRouteImport } from './routes/members'
 import { Route as MineRouteImport } from './routes/mine'
 import { Route as SkillsRouteImport } from './routes/skills'
+import { Route as ChatTicketIdRouteImport } from './routes/chat_.$ticketId'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
 import { Route as WorkersWorkerIdRouteImport } from './routes/workers.$workerId'
 import { Route as MineTicketsTicketIdRouteImport } from './routes/mine_.tickets.$ticketId'
@@ -32,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const AuditRoute = AuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmailRoute = EmailRouteImport.update({
@@ -62,6 +69,11 @@ const MineRoute = MineRouteImport.update({
 const SkillsRoute = SkillsRouteImport.update({
   id: '/skills',
   path: '/skills',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatTicketIdRoute = ChatTicketIdRouteImport.update({
+  id: '/chat_/$ticketId',
+  path: '/chat/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
@@ -101,12 +113,14 @@ const ProjectsProjectIdTicketsTicketIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
+  '/chat': typeof ChatRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
+  '/chat/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
@@ -117,12 +131,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
+  '/chat': typeof ChatRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
+  '/chat/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
@@ -134,12 +150,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
+  '/chat': typeof ChatRoute
   '/email': typeof EmailRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/members': typeof MembersRoute
   '/mine': typeof MineRoute
   '/skills': typeof SkillsRoute
+  '/chat_/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine_/tickets/$ticketId': typeof MineTicketsTicketIdRoute
@@ -152,12 +170,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/audit'
+    | '/chat'
     | '/email'
     | '/login'
     | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
+    | '/chat/$ticketId'
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
@@ -168,12 +188,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/audit'
+    | '/chat'
     | '/email'
     | '/login'
     | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
+    | '/chat/$ticketId'
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
@@ -184,12 +206,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/audit'
+    | '/chat'
     | '/email'
     | '/login'
     | '/mcp'
     | '/members'
     | '/mine'
     | '/skills'
+    | '/chat_/$ticketId'
     | '/projects/$projectId'
     | '/workers/$workerId'
     | '/mine_/tickets/$ticketId'
@@ -201,12 +225,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuditRoute: typeof AuditRoute
+  ChatRoute: typeof ChatRoute
   EmailRoute: typeof EmailRoute
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
   MembersRoute: typeof MembersRoute
   MineRoute: typeof MineRoute
   SkillsRoute: typeof SkillsRoute
+  ChatTicketIdRoute: typeof ChatTicketIdRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   WorkersWorkerIdRoute: typeof WorkersWorkerIdRoute
   MineTicketsTicketIdRoute: typeof MineTicketsTicketIdRoute
@@ -229,6 +255,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/email': {
@@ -271,6 +304,13 @@ declare module '@tanstack/react-router' {
       path: '/skills'
       fullPath: '/skills'
       preLoaderRoute: typeof SkillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat_/$ticketId': {
+      id: '/chat_/$ticketId'
+      path: '/chat/$ticketId'
+      fullPath: '/chat/$ticketId'
+      preLoaderRoute: typeof ChatTicketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$projectId': {
@@ -321,12 +361,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuditRoute: AuditRoute,
+  ChatRoute: ChatRoute,
   EmailRoute: EmailRoute,
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
   MembersRoute: MembersRoute,
   MineRoute: MineRoute,
   SkillsRoute: SkillsRoute,
+  ChatTicketIdRoute: ChatTicketIdRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   WorkersWorkerIdRoute: WorkersWorkerIdRoute,
   MineTicketsTicketIdRoute: MineTicketsTicketIdRoute,

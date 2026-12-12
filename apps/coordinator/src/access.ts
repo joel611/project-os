@@ -125,6 +125,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   "GET /activity": needs("project", "read"),
   "GET /me": "member",
   "GET /me/tickets": "member",
+  "GET /me/projects": "member",
   "GET /me/chats": "member",
   "POST /me/chats": "member",
   "GET /me/chats/:ticketId": "member",

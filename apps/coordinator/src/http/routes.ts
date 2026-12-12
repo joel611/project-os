@@ -81,7 +81,7 @@ import {
   type KnowledgeBaseRepository,
   type MemoryRepository,
   type PromptAnswerConfig,
-  type ProjectRepository,
+  ProjectRepository,
   type ProjectSourceRepository,
   type RunRepository,
   type Sidekick,
@@ -360,6 +360,22 @@ export const httpRoutes = ({
         if (!person) return { tickets: [], projects: [] };
         return reply(set, toResult(listMyTickets(person)));
       })
+      // The projects a member can start a chat in: every active one, by name.
+      .get("/me/projects", ({ set }) =>
+        reply(
+          set,
+          toResult(
+            Effect.map(
+              Effect.flatMap(ProjectRepository, (r) => r.list),
+              (all) => ({
+                projects: all
+                  .filter((p) => p.status === "active")
+                  .map((p) => ({ id: p.id, name: p.name })),
+              }),
+            ),
+          ),
+        ),
+      )
       .get("/me/chats", async ({ request, set }) => {
         const person = await access.personOf(await access.caller(request));
         if (!person) return { chats: [] };

@@ -1,5 +1,6 @@
 import {
   ActivityFeed,
+  ChatView,
   type AssignSharedAccount,
   AuditPage,
   type AuditKind,
@@ -39,6 +40,11 @@ import {
 import { Schema } from "effect";
 import type { SourceInput } from "@/model";
 import { session, sessionExpired } from "./session.ts";
+
+const ChatList = Schema.Struct({ chats: Schema.Array(Ticket) });
+const ChatProjects = Schema.Struct({
+  projects: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+});
 
 const WorkerView = Schema.Struct({ ...Worker.fields, status: WorkerStatus });
 export type WorkerView = typeof WorkerView.Type;
@@ -195,6 +201,21 @@ export const makeApi = (
   return {
     me: () => get("/me", Viewer),
     myTickets: () => get("/me/tickets", MyTickets),
+    chatProjects: () => get("/me/projects", ChatProjects),
+    myChats: () => get("/me/chats", ChatList),
+    myChat: (ticketId: string) => get(`/me/chats/${id(ticketId)}`, ChatView),
+    startChat: (projectId: string, content: string) =>
+      send("/me/chats", ChatView, { method: "POST", json: { projectId, content } }),
+    sendChatMessage: (ticketId: string, content: string) =>
+      send(`/me/chats/${id(ticketId)}/messages`, ChatView, { method: "POST", json: { content } }),
+    /** The chat's server-sent events, as a raw response to read (`EventSource` can't send a token). */
+    openChatStream: (ticketId: string, signal: AbortSignal) => {
+      const token = auth.token();
+      return fetchFn(`${base}/me/chats/${id(ticketId)}/stream`, {
+        signal,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+    },
     myEmail: () => get("/me/email", MyEmail),
     myMcp: () => get("/me/mcp", McpConnection),
     myEmailLabels: () => get("/me/email/labels", EmailLabels),
