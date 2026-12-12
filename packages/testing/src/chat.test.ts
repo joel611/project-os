@@ -5,6 +5,7 @@ import {
   ChatMessageRepository,
   changeTicketStatus,
   getMyChat,
+  hideChatConversation,
   listMyChats,
   ProjectRepository,
   QUEUED_MESSAGE,
@@ -227,6 +228,46 @@ describe("private chat", () => {
       }),
     );
     expect(err).toBeInstanceOf(TicketNotFound);
+  });
+});
+
+describe("hideChatConversation", () => {
+  it("hides a finished chat's result and later words from everyone but its owner", async () => {
+    const seen = await run(
+      Effect.gen(function* () {
+        const { ticket } = yield* start();
+        const tickets = yield* TicketRepository;
+        yield* tickets.appendEvent({
+          id: "e1",
+          ticketId: ticket.id,
+          type: "result",
+          actor: "worker",
+          actorId: "w1",
+          body: "secret result",
+          payload: { n: 1 },
+          createdAt: T0,
+        });
+        yield* tickets.updateStatus(ticket.id, "failed", T0, { result: "secret result" });
+        const detail = {
+          ticket: yield* tickets.get(ticket.id),
+          events: yield* tickets.listEvents(ticket.id),
+        };
+        return {
+          admin: yield* hideChatConversation(detail, bob),
+          anonymous: yield* hideChatConversation(detail, undefined),
+          owner: yield* hideChatConversation(detail, ada),
+          detail,
+        };
+      }),
+    );
+    expect(seen.admin.ticket.result).toBe("(private chat)");
+    expect(seen.anonymous.ticket.result).toBe("(private chat)");
+    expect(seen.admin.events.map((e) => e.body)).toEqual([
+      "plan the launch",
+      "Queued: no worker is free",
+      "(private chat)",
+    ]);
+    expect(seen.owner).toEqual(seen.detail);
   });
 });
 

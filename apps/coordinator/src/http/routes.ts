@@ -42,6 +42,7 @@ import {
   withTaskType,
   updateSkillsInSet,
   getMyChat,
+  hideChatConversation,
   getMyTicket,
   listMyChats,
   sendChatMessage,
@@ -940,15 +941,18 @@ export const httpRoutes = ({
           ),
         );
       })
-      .get("/tickets/:id", ({ params, request, set }) =>
-        forTicket(request, set, (person) =>
+      .get("/tickets/:id", async ({ params, request, set }) => {
+        // Whose words an Operator may read: not another member's private chat.
+        const viewer = await access.personOf(await access.caller(request));
+        return forTicket(request, set, (person) =>
           toResult(
             (person ? getMyTicket(params.id, person) : getTicket({ ticketId: params.id })).pipe(
+              Effect.flatMap((detail) => hideChatConversation(detail, viewer)),
               Effect.flatMap(withTaskType),
             ),
           ),
-        ),
-      )
+        );
+      })
       .get("/tickets/:id/attachments", ({ params, request, set }) =>
         forTicket(request, set, (person) =>
           toResult(

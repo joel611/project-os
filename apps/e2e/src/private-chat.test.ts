@@ -199,6 +199,32 @@ describe("private chat", () => {
     expect(closed).toBe(true);
   });
 
+  it("hides a chat's conversation from an admin who reads its ticket", async () => {
+    const adas = await signInAs(ada, "google-ada", "ada@example.com");
+    const { body } = await call(adas, "POST", "/me/chats", { projectId, content: "renewal terms" });
+    const ticketId = body.ticket.id as string;
+    await workTicket("we pay 12k a year");
+
+    // An Operator (service token) sees that the work exists and what was first asked, nothing after.
+    const done = await call(stack.operatorToken, "GET", `/tickets/${ticketId}`);
+    expect(done.status).toBe(200);
+    expect(done.body.ticket.inputSummary).toBe("renewal terms");
+    expect(JSON.stringify(done.body)).not.toContain("12k");
+
+    await call(adas, "POST", `/me/chats/${ticketId}/messages`, { content: "private follow-up" });
+    const admin = await call(stack.operatorToken, "GET", `/tickets/${ticketId}`);
+    const bodies = admin.body.events.map((e: { body: string }) => e.body).join("|");
+    expect(bodies).toContain("renewal terms");
+    expect(bodies).not.toContain("12k");
+    expect(bodies).not.toContain("private follow-up");
+
+    // The owner sees all of it.
+    const own = await call(adas, "GET", `/tickets/${ticketId}`);
+    const ownBodies = own.body.events.map((e: { body: string }) => e.body).join("|");
+    expect(ownBodies).toContain("12k");
+    expect(ownBodies).toContain("private follow-up");
+  });
+
   it("keeps a chat private to its owner", async () => {
     const adas = await signInAs(ada, "google-ada", "ada@example.com");
     const { body } = await call(adas, "POST", "/me/chats", { projectId, content: "secret plan" });

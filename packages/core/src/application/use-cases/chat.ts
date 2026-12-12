@@ -1,6 +1,12 @@
-import type { ChatMessage, ChatRole, InboundMessage } from "@project-os/contracts";
+import type { ChatMessage, ChatRole, InboundMessage, TicketEventType } from "@project-os/contracts";
 import { Effect } from "effect";
-import { canReopen, isTerminal, type Ticket, TicketNotFound } from "../../domain/index.ts";
+import {
+  canReopen,
+  isTerminal,
+  type Ticket,
+  type TicketEvent,
+  TicketNotFound,
+} from "../../domain/index.ts";
 import {
   ChannelGateway,
   ChatMessageRepository,
@@ -237,3 +243,44 @@ export const withChatChannel = (
       },
     };
   });
+
+/** What an admin sees where a private chat's words would be. */
+export const CHAT_HIDDEN = "(private chat)";
+
+const HIDDEN_EVENT_TYPES: ReadonlyArray<TicketEventType> = [
+  "follow_up",
+  "result",
+  "comment",
+  "status_update",
+];
+
+/**
+ * A ticket and its events as `viewer` may see them. In someone else's private chat the
+ * ticket's request and title stay (the work is not out of the team's sight), but everything
+ * said after it does not: follow-ups, the Worker's progress and result, and the ticket's result.
+ */
+export const hideChatConversation = <
+  T extends {
+    readonly ticket: Ticket;
+    readonly events: ReadonlyArray<TicketEvent>;
+  },
+>(
+  detail: T,
+  viewer: Person | undefined,
+) =>
+  Effect.map(
+    Effect.flatMap(TicketRepository, (t) => t.findThread(detail.ticket.id)),
+    (thread): T =>
+      thread?.channelType !== "chat" || thread.channelId === viewer?.id
+        ? detail
+        : {
+            ...detail,
+            ticket: {
+              ...detail.ticket,
+              result: detail.ticket.result === null ? null : CHAT_HIDDEN,
+            },
+            events: detail.events.map((e) =>
+              HIDDEN_EVENT_TYPES.includes(e.type) ? { ...e, body: CHAT_HIDDEN, payload: {} } : e,
+            ),
+          },
+  );
