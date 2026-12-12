@@ -19,11 +19,16 @@ describe("role permissions", () => {
     }
   });
 
-  it("lets a member read only the tickets they are involved in", () => {
+  it("lets a member read their own tickets, and create Projects and add sources to them", () => {
     expect(can("member", "ticket", "read-own")).toBe(true);
     expect(can("member", "ticket", "read")).toBe(false);
     expect(can("member", "ticket", "update")).toBe(false);
-    expect(can("member", "project", "read")).toBe(false);
+    expect(can("member", "project", "read")).toBe(true);
+    expect(can("member", "project", "create")).toBe(true);
+    expect(can("member", "project", "update")).toBe(false);
+    expect(can("member", "source", "create")).toBe(true);
+    expect(can("member", "source", "update")).toBe(false);
+    expect(can("member", "source", "delete")).toBe(false);
     expect(can("member", "audit", "read")).toBe(false);
     expect(can("member", "member", "update")).toBe(false);
   });

@@ -165,6 +165,7 @@ export const assembleCoordinator = (adapters: CoordinatorAdapters) => {
     env,
     run: (effect) => runtime.runPromise(effect),
     publicUrl: publicUrl ?? "",
+    orgId: adapters.orgId,
     admin,
     inbound: {
       channelDigest: true,

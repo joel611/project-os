@@ -40,6 +40,7 @@ const appFor = (layer: Layer.Layer<HttpEnv>, inbound?: HandleInboundConfig) => {
   disposers.push(() => runtime.dispose());
   return httpRoutes({
     run: (effect) => runtime.runPromise(effect),
+    orgId: "o1",
     access: OPERATOR,
     ...(inbound && { inbound }),
   });
@@ -78,28 +79,27 @@ const setup = (config?: HandleInboundConfig) => {
 };
 
 const linkedProject = async (app: App, source: Record<string, unknown> = {}) => {
-  const project = await call(app, "POST", "/projects", { orgId: "o1", name: "Acme" });
-  const linked = await call(app, "POST", `/projects/${project.body.id}/sources`, {
+  const project = await call(app, "POST", "/projects", { name: "Acme" });
+  const linked = await call(app, "POST", `/projects/${project.body.project.id}/sources`, {
     type: "discord_channel",
     externalId: "c1",
     name: "#acme",
     alias: "acme",
     ...source,
   });
-  return { project: project.body, source: linked.body };
+  return { project: project.body.project, source: linked.body };
 };
 
 describe("projects and sources", () => {
   it("creates and lists projects", async () => {
     const { app } = setup();
     const created = await call(app, "POST", "/projects", {
-      orgId: "o1",
       name: "Acme",
       slug: "acme",
       customInstructions: "Be brief",
     });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({
+    expect(created.body.project).toMatchObject({
       name: "Acme",
       slug: "acme",
       customInstructions: "Be brief",
@@ -107,18 +107,46 @@ describe("projects and sources", () => {
       createdAt: T0,
     });
     const list = await call(app, "GET", "/projects");
-    expect(list.body).toEqual([created.body]);
+    expect(list.body).toEqual([created.body.project]);
   });
 
-  it("defaults optional project fields", async () => {
-    const { app } = setup();
-    const created = await call(app, "POST", "/projects", { orgId: "o1", name: "Acme" });
-    expect(created.body).toMatchObject({ slug: null, customInstructions: "" });
+  it("defaults optional project fields, puts the project in the Coordinator's org, makes no channel", async () => {
+    const { layer, createdChannels } = makeTestLayer();
+    const app = appFor(layer);
+    const created = await call(app, "POST", "/projects", { name: "Acme" });
+    expect(created.body).toMatchObject({
+      project: { orgId: "o1", slug: null, customInstructions: "" },
+      source: null,
+      channelError: null,
+    });
+    expect(createdChannels).toEqual([]);
+  });
+
+  it("creates the project's Discord channel and makes it the reply channel when asked", async () => {
+    const { layer, createdChannels } = makeTestLayer();
+    const app = appFor(layer);
+    const created = await call(app, "POST", "/projects", { name: "Acme", createChannel: true });
+    expect(created.status).toBe(201);
+    expect(createdChannels).toMatchObject([{ channelType: "discord", name: "Acme" }]);
+    expect(created.body).toMatchObject({
+      source: { type: "discord_channel", externalId: "chan-1", isDefaultResponse: true },
+      channelError: null,
+    });
+    const got = await call(app, "GET", `/projects/${created.body.project.id}`);
+    expect(got.body.sources).toMatchObject([{ externalId: "chan-1", isDefaultResponse: true }]);
+  });
+
+  it("keeps the project and says why when its channel can't be created", async () => {
+    const app = appFor(makeTestLayer({ failChannelCreate: "Missing Permissions" }).layer);
+    const created = await call(app, "POST", "/projects", { name: "Acme", createChannel: true });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ source: null, channelError: "Missing Permissions" });
+    expect((await call(app, "GET", "/projects")).body).toHaveLength(1);
   });
 
   it("rejects an invalid project body with 400", async () => {
     const { app } = setup();
-    const res = await call(app, "POST", "/projects", { name: "no org" });
+    const res = await call(app, "POST", "/projects", { name: "" });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("SchemaError");
   });
@@ -126,23 +154,24 @@ describe("projects and sources", () => {
   it("patches project settings and leaves omitted fields alone", async () => {
     const { app } = setup();
     const created = await call(app, "POST", "/projects", {
-      orgId: "o1",
       name: "Acme",
       customInstructions: "Be brief",
     });
-    const res = await call(app, "PATCH", `/projects/${created.body.id}`, { name: "Acme 2" });
+    const res = await call(app, "PATCH", `/projects/${created.body.project.id}`, {
+      name: "Acme 2",
+    });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ name: "Acme 2", customInstructions: "Be brief" });
-    const got = await call(app, "GET", `/projects/${created.body.id}`);
+    const got = await call(app, "GET", `/projects/${created.body.project.id}`);
     expect(got.body.project.name).toBe("Acme 2");
   });
 
   it("rejects an empty project name and 404s an unknown project on PATCH", async () => {
     const { app } = setup();
-    const created = await call(app, "POST", "/projects", { orgId: "o1", name: "Acme" });
-    expect((await call(app, "PATCH", `/projects/${created.body.id}`, { name: "" })).status).toBe(
-      400,
-    );
+    const created = await call(app, "POST", "/projects", { name: "Acme" });
+    expect(
+      (await call(app, "PATCH", `/projects/${created.body.project.id}`, { name: "" })).status,
+    ).toBe(400);
     expect((await call(app, "PATCH", "/projects/nope", { name: "x" })).status).toBe(404);
   });
 
@@ -179,8 +208,8 @@ describe("projects and sources", () => {
   it("409s when the channel is already linked", async () => {
     const { app } = setup();
     await linkedProject(app);
-    const other = await call(app, "POST", "/projects", { orgId: "o1", name: "Other" });
-    const res = await call(app, "POST", `/projects/${other.body.id}/sources`, {
+    const other = await call(app, "POST", "/projects", { name: "Other" });
+    const res = await call(app, "POST", `/projects/${other.body.project.id}/sources`, {
       type: "discord_channel",
       externalId: "c1",
       name: "dup",
@@ -279,17 +308,17 @@ describe("projects and sources", () => {
   it("DELETEs a source, so its channel can be linked again, and 404s unknown ones", async () => {
     const { app } = setup();
     const { project, source } = await linkedProject(app);
-    const other = await call(app, "POST", "/projects", { orgId: "o1", name: "Other" });
+    const other = await call(app, "POST", "/projects", { name: "Other" });
     const url = (projectId: string, id = source.id) => `/projects/${projectId}/sources/${id}`;
 
-    expect((await call(app, "DELETE", url(other.body.id))).status).toBe(404);
+    expect((await call(app, "DELETE", url(other.body.project.id))).status).toBe(404);
     expect(await call(app, "DELETE", url(project.id))).toMatchObject({
       status: 200,
       body: { id: source.id, externalId: source.externalId },
     });
     expect((await call(app, "DELETE", url(project.id))).status).toBe(404);
     expect((await call(app, "GET", `/projects/${project.id}`)).body.sources).toEqual([]);
-    const relinked = await call(app, "POST", `/projects/${other.body.id}/sources`, {
+    const relinked = await call(app, "POST", `/projects/${other.body.project.id}/sources`, {
       type: source.type,
       externalId: source.externalId,
       name: source.name,
@@ -379,8 +408,8 @@ describe("tickets", () => {
     const { app } = setup();
     await linkedProject(app);
     await call(app, "POST", "/inbound", inbound());
-    const other = await call(app, "POST", "/projects", { orgId: "o1", name: "Other" });
-    const list = await call(app, "GET", `/projects/${other.body.id}/tickets`);
+    const other = await call(app, "POST", "/projects", { name: "Other" });
+    const list = await call(app, "GET", `/projects/${other.body.project.id}/tickets`);
     expect(list.body).toEqual([]);
   });
 
@@ -466,7 +495,11 @@ describe("dashboard reads", () => {
     const { layer } = makeTestLayer();
     const runtime = ManagedRuntime.make(layer);
     disposers.push(() => runtime.dispose());
-    const app = httpRoutes({ run: (effect) => runtime.runPromise(effect), access: OPERATOR });
+    const app = httpRoutes({
+      run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
+      access: OPERATOR,
+    });
     return { app, runtime };
   };
 
@@ -525,6 +558,7 @@ describe("GET /members", () => {
     const list = [{ key: "u1", name: "Ada" }];
     const app = httpRoutes({
       run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
       access: OPERATOR,
       members: async () => list as never,
     });
@@ -539,6 +573,7 @@ describe("POST /members/:key/role", () => {
     disposers.push(() => runtime.dispose());
     return httpRoutes({
       run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
       access: OPERATOR,
       ...(setRole && { setRole }),
     });
@@ -581,7 +616,11 @@ describe("ticket scope by role", () => {
       caller: async () => ({ kind: "user", userId: "u-m", name: "M", role: "member" }),
       personOf: async () => undefined,
     };
-    const asMember = httpRoutes({ run: (e) => runtime.runPromise(e), access: noPerson });
+    const asMember = httpRoutes({
+      run: (e) => runtime.runPromise(e),
+      orgId: "o1",
+      access: noPerson,
+    });
     expect(await call(asMember, "GET", "/tickets/t1")).toMatchObject({
       status: 404,
       body: { error: "TicketNotFound" },
@@ -614,7 +653,11 @@ describe("POST /tickets/:id/assign", () => {
     const { layer } = makeTestLayer();
     const runtime = ManagedRuntime.make(layer);
     disposers.push(() => runtime.dispose());
-    const app = httpRoutes({ run: (effect) => runtime.runPromise(effect), access: OPERATOR });
+    const app = httpRoutes({
+      run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
+      access: OPERATOR,
+    });
     await runtime.runPromise(
       Effect.gen(function* () {
         yield* (yield* TicketRepository).insert({
@@ -769,6 +812,7 @@ describe("GET /workers/:id", () => {
     disposers.push(() => runtime.dispose());
     const app = httpRoutes({
       run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
       access: OPERATOR,
       workerStaleMs: 60_000,
     });
@@ -829,7 +873,11 @@ describe("knowledge base routes", () => {
     const { layer } = makeTestLayer();
     const runtime = ManagedRuntime.make(layer);
     disposers.push(() => runtime.dispose());
-    const app = httpRoutes({ run: (effect) => runtime.runPromise(effect), access: OPERATOR });
+    const app = httpRoutes({
+      run: (effect) => runtime.runPromise(effect),
+      orgId: "o1",
+      access: OPERATOR,
+    });
     return { app, runtime };
   };
   const page = { title: "Export", summary: "How export works", body: "A job. See [[glossary]]." };
@@ -907,10 +955,10 @@ describe("knowledge base routes", () => {
   it("404s for an unknown project, an unknown change, and a change of another project", async () => {
     const { app, runtime } = seeded();
     const { project } = await linkedProject(app);
-    const other = await call(app, "POST", "/projects", { orgId: "o1", name: "Other" });
+    const other = await call(app, "POST", "/projects", { name: "Other" });
     const proposed = await runtime.runPromise(
       proposeKbEdits({
-        projectId: other.body.id,
+        projectId: other.body.project.id,
         reason: "r",
         edits: [{ slug: "a", title: "A", summary: "", body: "x" }],
       }),

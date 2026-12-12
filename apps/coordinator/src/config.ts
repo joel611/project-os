@@ -12,6 +12,7 @@ export interface CoordinatorConfigInput {
   readonly run: <A>(effect: Effect.Effect<A, never, HttpEnv | McpServices>) => Promise<A>;
   /** The Coordinator's public URL, which registered workers are told to call. */
   readonly publicUrl: string;
+  readonly orgId: string;
   readonly admin: NonNullable<HttpDeps["commands"]>["admin"];
   /** Settings that replace or add to the ones env gives for `inbound`. */
   readonly inbound?: NonNullable<HttpDeps["inbound"]>;
@@ -39,7 +40,7 @@ export const coordinatorConfig = (
   input: CoordinatorConfigInput,
 ): Required<Pick<AppDeps, "http" | "assets" | "drafts" | "corsOrigins">> &
   Pick<AppDeps, "credentialProxy" | "experimentalMcpSkills"> => {
-  const { env, run, publicUrl, admin } = input;
+  const { env, run, publicUrl, orgId, admin } = input;
   const health = healthConfig(env);
   const adminChannelId = env.ADMIN_CHANNEL_ID;
   const adminUserIds = parseAdminUserIds(env.ADMIN_USER_IDS);
@@ -47,6 +48,7 @@ export const coordinatorConfig = (
   return {
     http: {
       run,
+      orgId,
       inbound: {
         confidenceThreshold: envNumber("INTENT_CONFIDENCE_THRESHOLD", 0.5, env),
         requireMention: envBool("DISCORD_REQUIRE_MENTION", true, env),

@@ -123,6 +123,7 @@ describe("POST /commands", () => {
     disposers.push(() => runtime.dispose());
     return httpRoutes({
       run: (e) => runtime.runPromise(e),
+      orgId: "o1",
       access: OPERATOR,
       ...(commands && { commands }),
     });
