@@ -39,8 +39,9 @@ describe("a member creates a project from the dashboard", () => {
     stack = await startStack({
       classifier: classifierReturning("new_request"),
       connections: true,
-      allowedEmails: [ADA],
+      allowedDomains: ["example.com"],
     });
+    stack.oauth!.hd = "example.com";
     const ada = await signIn();
     expect((await call(ada, "GET", "/me")).body.role).toBe("member");
 
