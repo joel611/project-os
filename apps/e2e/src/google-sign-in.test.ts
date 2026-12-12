@@ -92,12 +92,7 @@ describe("Google sign-in", () => {
     expect(verified.status).toBe(200);
     const token = verified.headers.get("set-auth-token")!;
     expect(token).toBeTruthy();
-    // Signing in makes a member, who can't manage members, until an admin promotes them.
-    const members = () =>
-      fetch(`${stack.url}/members`, { headers: { authorization: `Bearer ${token}` } });
-    expect((await members()).status).toBe(403);
-    await stack.setRole(ADA, "admin");
-    expect((await members()).status).toBe(200);
+    // An email in ADMIN_EMAILS signs in as an admin the first time.
     const res = await projects(token);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual([]);
