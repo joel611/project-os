@@ -10,7 +10,7 @@ export interface SseFrame {
  */
 export const parseSse = (buffer: string): { frames: SseFrame[]; rest: string } => {
   const parts = buffer.split("\n\n");
-  const rest = parts.pop() ?? "";
+  const rest = parts.pop()!;
   const frames: SseFrame[] = [];
   for (const part of parts) {
     let event = "message";
