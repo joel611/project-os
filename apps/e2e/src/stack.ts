@@ -574,7 +574,7 @@ export const startStack = async (options: {
     json,
     admin,
     linkChannel: async (channelId) => {
-      const project = await json("POST", "/projects", { orgId: ORG_ID, name: "Acme" });
+      const { project } = await json("POST", "/projects", { name: "Acme" });
       await json("POST", `/projects/${project.id}/sources`, {
         type: "discord_channel",
         externalId: channelId,

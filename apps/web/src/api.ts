@@ -18,6 +18,7 @@ import {
   MyEmail,
   MyTickets,
   Project,
+  ProjectCreated,
   ProjectRenamed,
   ProjectSource,
   Run,
@@ -254,6 +255,8 @@ export const makeApi = (
         json: input,
       }),
     projects: () => get("/projects", Schema.Array(Project)),
+    createProject: (input: { name: string; customInstructions: string; createChannel: boolean }) =>
+      send("/projects", ProjectCreated, { method: "POST", json: input }),
     project: (projectId: string) => get(`/projects/${id(projectId)}`, ProjectDetail),
     tickets: (projectId: string) => get(`/projects/${id(projectId)}/tickets`, Schema.Array(Ticket)),
     memory: (projectId: string) =>

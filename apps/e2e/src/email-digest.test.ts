@@ -59,8 +59,7 @@ const memory = (projectId: string) =>
 const start = async (options: { confidence?: number } = {}) => {
   stack = await startStack({ classifier, connections: true, email: options });
   const acme = await stack.linkChannel(CHANNEL);
-  const globex = (await stack.json("POST", "/projects", { orgId: "o1", name: "Globex" }))
-    .id as string;
+  const globex = (await stack.json("POST", "/projects", { name: "Globex" })).project.id as string;
   return { acme, globex };
 };
 

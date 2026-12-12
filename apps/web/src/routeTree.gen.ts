@@ -20,6 +20,7 @@ import { Route as MineRouteImport } from './routes/mine'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as ChatTicketIdRouteImport } from './routes/chat_.$ticketId'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects.$projectId'
+import { Route as ProjectsNewRouteImport } from './routes/projects.new'
 import { Route as WorkersWorkerIdRouteImport } from './routes/workers.$workerId'
 import { Route as MineTicketsTicketIdRouteImport } from './routes/mine_.tickets.$ticketId'
 import { Route as ProjectsProjectIdKnowledgeRouteImport } from './routes/projects.$projectId_.knowledge'
@@ -81,6 +82,11 @@ const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
   path: '/projects/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsNewRoute = ProjectsNewRouteImport.update({
+  id: '/projects/new',
+  path: '/projects/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkersWorkerIdRoute = WorkersWorkerIdRouteImport.update({
   id: '/workers/$workerId',
   path: '/workers/$workerId',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/skills': typeof SkillsRoute
   '/chat/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/new': typeof ProjectsNewRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
   '/projects/$projectId/knowledge': typeof ProjectsProjectIdKnowledgeRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/skills': typeof SkillsRoute
   '/chat/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/new': typeof ProjectsNewRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine/tickets/$ticketId': typeof MineTicketsTicketIdRoute
   '/projects/$projectId/knowledge': typeof ProjectsProjectIdKnowledgeRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/skills': typeof SkillsRoute
   '/chat_/$ticketId': typeof ChatTicketIdRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/projects/new': typeof ProjectsNewRoute
   '/workers/$workerId': typeof WorkersWorkerIdRoute
   '/mine_/tickets/$ticketId': typeof MineTicketsTicketIdRoute
   '/projects/$projectId_/knowledge': typeof ProjectsProjectIdKnowledgeRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/skills'
     | '/chat/$ticketId'
     | '/projects/$projectId'
+    | '/projects/new'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
     | '/projects/$projectId/knowledge'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/skills'
     | '/chat/$ticketId'
     | '/projects/$projectId'
+    | '/projects/new'
     | '/workers/$workerId'
     | '/mine/tickets/$ticketId'
     | '/projects/$projectId/knowledge'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/skills'
     | '/chat_/$ticketId'
     | '/projects/$projectId'
+    | '/projects/new'
     | '/workers/$workerId'
     | '/mine_/tickets/$ticketId'
     | '/projects/$projectId_/knowledge'
@@ -234,6 +246,7 @@ export interface RootRouteChildren {
   SkillsRoute: typeof SkillsRoute
   ChatTicketIdRoute: typeof ChatTicketIdRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
+  ProjectsNewRoute: typeof ProjectsNewRoute
   WorkersWorkerIdRoute: typeof WorkersWorkerIdRoute
   MineTicketsTicketIdRoute: typeof MineTicketsTicketIdRoute
   ProjectsProjectIdKnowledgeRoute: typeof ProjectsProjectIdKnowledgeRoute
@@ -320,6 +333,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/new': {
+      id: '/projects/new'
+      path: '/projects/new'
+      fullPath: '/projects/new'
+      preLoaderRoute: typeof ProjectsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workers/$workerId': {
       id: '/workers/$workerId'
       path: '/workers/$workerId'
@@ -370,6 +390,7 @@ const rootRouteChildren: RootRouteChildren = {
   SkillsRoute: SkillsRoute,
   ChatTicketIdRoute: ChatTicketIdRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
+  ProjectsNewRoute: ProjectsNewRoute,
   WorkersWorkerIdRoute: WorkersWorkerIdRoute,
   MineTicketsTicketIdRoute: MineTicketsTicketIdRoute,
   ProjectsProjectIdKnowledgeRoute: ProjectsProjectIdKnowledgeRoute,

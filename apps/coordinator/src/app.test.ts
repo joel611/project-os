@@ -13,6 +13,7 @@ const access: Access = {
     const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
     if (token === "svc") return { kind: "service" };
     if (token === "op") return { kind: "user", userId: "u-op", name: "Op", role: "admin" };
+    if (token === "bo") return { kind: "user", userId: "u-bo", name: "Bo", role: "member" };
     if (token === "ada") return { kind: "member", userId: "u-ada", person: ADA };
     if (token === "eve") return { kind: "outsider" };
     return { kind: "anonymous" };
@@ -32,7 +33,7 @@ const fullApp = (extra: Partial<AppDeps> = {}) => {
     {},
     {
       access,
-      http: { run: (effect) => runtime.runPromise(effect) },
+      http: { run: (effect) => runtime.runPromise(effect), orgId: "o1" },
       mcp: runtime as unknown as McpRuntime,
       auth: { handler: async () => Response.json({ ok: true }) },
       connect: {
@@ -200,6 +201,52 @@ describe("coordinator app", () => {
       const ok = await call(app, "/projects", { token: "op" });
       expect(ok.status).toBe(200);
       expect(await ok.json()).toEqual([]);
+    });
+
+    it("lets an operator with the member role create Projects and add sources, not change them", async () => {
+      const app = fullApp();
+      const me = await call(app, "/me", { token: "bo" });
+      expect(await me.json()).toMatchObject({
+        role: "member",
+        permissions: { ticket: ["read-own"], project: ["read", "create"], source: ["create"] },
+      });
+      const created = await call(app, "/projects", {
+        method: "POST",
+        token: "bo",
+        body: { name: "Acme" },
+      });
+      expect(created.status).toBe(201);
+      const { project } = (await created.json()) as { project: { id: string } };
+      expect((await call(app, "/projects", { token: "bo" })).status).toBe(200);
+      expect((await call(app, `/projects/${project.id}`, { token: "bo" })).status).toBe(200);
+      const source = await call(app, `/projects/${project.id}/sources`, {
+        method: "POST",
+        token: "bo",
+        body: { type: "github_repo", externalId: "acme/web", name: "acme/web", alias: "web" },
+      });
+      expect(source.status).toBe(201);
+      const { id: sourceId } = (await source.json()) as { id: string };
+
+      const patch = { method: "PATCH", token: "bo", body: { name: "Acme 2" } };
+      expect((await call(app, `/projects/${project.id}`, patch)).status).toBe(403);
+      const rename = {
+        method: "POST",
+        token: "bo",
+        body: { name: "Acme 2", renameChannel: false },
+      };
+      expect((await call(app, `/projects/${project.id}/rename`, rename)).status).toBe(403);
+      const sourcePath = `/projects/${project.id}/sources/${sourceId}`;
+      const edit = { method: "PATCH", token: "bo", body: { alias: "site" } };
+      expect((await call(app, sourcePath, edit)).status).toBe(403);
+      expect((await call(app, sourcePath, { method: "DELETE", token: "bo" })).status).toBe(403);
+      expect((await call(app, `/projects/${project.id}/tickets`, { token: "bo" })).status).toBe(
+        403,
+      );
+
+      // A channel member acts with the member role but is no Operator: still only their tickets.
+      expect((await call(app, "/projects", { token: "ada" })).status).toBe(403);
+      const refused = { method: "POST", token: "ada", body: { name: "Globex" } };
+      expect((await call(app, "/projects", refused)).status).toBe(403);
     });
 
     it("lets only an allowed operator remove a project source", async () => {

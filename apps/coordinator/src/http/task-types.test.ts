@@ -26,7 +26,7 @@ const setup = () => {
   });
   const runtime = ManagedRuntime.make(makeTestLayer({ skillSource: source }).layer);
   disposers.push(() => runtime.dispose());
-  const app = httpRoutes({ run: (e) => runtime.runPromise(e), access: OPERATOR });
+  const app = httpRoutes({ run: (e) => runtime.runPromise(e), orgId: "o1", access: OPERATOR });
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await app.handle(
       new Request(`http://localhost${path}`, {

@@ -181,6 +181,16 @@ export const ProjectSource = Schema.Struct({
 });
 export type ProjectSource = typeof ProjectSource.Type;
 
+/** What creating a project did; the channel part is only meaningful when it was asked for. */
+export const ProjectCreated = Schema.Struct({
+  project: Project,
+  /** The Discord channel created for it, linked as its reply channel. */
+  source: Schema.NullOr(ProjectSource),
+  /** Why the channel could not be created; the project itself was created regardless. */
+  channelError: Schema.NullOr(Schema.String),
+});
+export type ProjectCreated = typeof ProjectCreated.Type;
+
 export const Worker = Schema.Struct({
   id: Id,
   workerType: WorkerType,

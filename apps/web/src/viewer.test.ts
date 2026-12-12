@@ -18,6 +18,19 @@ describe("memberMayVisit", () => {
     expect(memberMayVisit("/projects/p1")).toBe(false);
     expect(memberMayVisit("/minefield")).toBe(false);
   });
+
+  it("lets a member who may read Projects open them, their settings and the New project form", () => {
+    const grants = { ticket: ["read-own"], project: ["read", "create"], source: ["create"] };
+    expect(memberMayVisit("/projects/p1", grants)).toBe(true);
+    expect(memberMayVisit("/projects/p1/settings", grants)).toBe(true);
+    expect(memberMayVisit("/projects/new", grants)).toBe(true);
+    expect(memberMayVisit("/mine", grants)).toBe(true);
+    expect(memberMayVisit("/projects/p1/knowledge", grants)).toBe(false);
+    expect(memberMayVisit("/projects/p1/tickets/t1", grants)).toBe(false);
+    expect(memberMayVisit("/", grants)).toBe(false);
+    expect(memberMayVisit("/members", grants)).toBe(false);
+    expect(memberMayVisit("/projects/new", { ticket: ["read-own"] })).toBe(false);
+  });
 });
 
 describe("useViewer", () => {

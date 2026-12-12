@@ -238,6 +238,19 @@ describe("makeApi", () => {
     ]);
   });
 
+  it("POSTs a new project and reads what was created, channel failure included", async () => {
+    const seen: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const created = { project, source: null, channelError: "Missing Permissions" };
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, init });
+      return Response.json(created, { status: 201 });
+    }) as typeof fetch;
+    const input = { name: "Acme", customInstructions: "", createChannel: true };
+    expect(await makeApi(fetchFn).createProject(input)).toEqual(created);
+    expect(seen.map((s) => [s.url, s.init?.method])).toEqual([["/api/projects", "POST"]]);
+    expect(JSON.parse(String(seen[0]?.init?.body))).toEqual(input);
+  });
+
   it("PATCHes project settings and POSTs sources as JSON", async () => {
     const seen: Array<{ url: string; init: RequestInit | undefined }> = [];
     const source = {

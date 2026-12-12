@@ -131,6 +131,9 @@ const Tickets = ({ tickets, projectId }: { tickets: ReadonlyArray<Ticket>; proje
 };
 
 export const ProjectView = ({ projectId }: { projectId: string }) => {
+  // A member sees the Project but not its Tickets or audit trail.
+  const canReadTickets = useCan("ticket", "read");
+  const canReadAudit = useCan("audit", "read");
   const detail = useQuery({
     queryKey: ["project", projectId],
     queryFn: () => api.project(projectId),
@@ -140,6 +143,7 @@ export const ProjectView = ({ projectId }: { projectId: string }) => {
     queryKey: ["tickets", projectId],
     queryFn: () => api.tickets(projectId),
     refetchInterval: (query) => ticketListInterval(query.state.data),
+    enabled: canReadTickets,
   });
   const count = (n: number | undefined) =>
     n === undefined ? null : <span className="text-muted-foreground tabular-nums">{n}</span>;
@@ -156,24 +160,28 @@ export const ProjectView = ({ projectId }: { projectId: string }) => {
       ) : (
         <Header {...detail.data} />
       )}
-      <Tabs defaultValue="tickets">
-        <TabsList variant="line">
-          <TabsTrigger value="tickets">Tickets {count(tickets.data?.length)}</TabsTrigger>
-          <TabsTrigger value="audit">Audit</TabsTrigger>
-        </TabsList>
-        <TabsContent value="tickets" className="pt-4">
-          {tickets.isPending ? (
-            <Skeleton className="h-40" />
-          ) : tickets.isError ? (
-            <QueryError error={tickets.error} />
-          ) : (
-            <Tickets tickets={tickets.data} projectId={projectId} />
+      {canReadTickets && (
+        <Tabs defaultValue="tickets">
+          <TabsList variant="line">
+            <TabsTrigger value="tickets">Tickets {count(tickets.data?.length)}</TabsTrigger>
+            {canReadAudit && <TabsTrigger value="audit">Audit</TabsTrigger>}
+          </TabsList>
+          <TabsContent value="tickets" className="pt-4">
+            {tickets.isPending ? (
+              <Skeleton className="h-40" />
+            ) : tickets.isError ? (
+              <QueryError error={tickets.error} />
+            ) : (
+              <Tickets tickets={tickets.data} projectId={projectId} />
+            )}
+          </TabsContent>
+          {canReadAudit && (
+            <TabsContent value="audit" className="pt-4">
+              <AuditFeed projectId={projectId} />
+            </TabsContent>
           )}
-        </TabsContent>
-        <TabsContent value="audit" className="pt-4">
-          <AuditFeed projectId={projectId} />
-        </TabsContent>
-      </Tabs>
+        </Tabs>
+      )}
     </div>
   );
 };
