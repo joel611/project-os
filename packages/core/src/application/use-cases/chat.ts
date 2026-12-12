@@ -1,0 +1,246 @@
+import type { ChatMessage, ChatRole, InboundMessage } from "@project-os/contracts";
+import { Effect } from "effect";
+import { canReopen, isTerminal, type Ticket, TicketNotFound } from "../../domain/index.ts";
+import {
+  ChannelGateway,
+  ChatMessageRepository,
+  Clock,
+  IdGenerator,
+  type Person,
+  PromptSendFailed,
+  ProjectRepository,
+  TicketRepository,
+} from "../ports/index.ts";
+import { type PlacementRouting, placeOrQueue } from "./placement.ts";
+import {
+  announceReopened,
+  openTicket,
+  QUEUED_MESSAGE,
+  receiveFollowUp,
+  reopenTicket,
+} from "./ticket-lifecycle.ts";
+import { nowIso } from "./tickets.ts";
+
+/**
+ * A private chat is a Ticket whose thread lives in the dashboard: the thread row has channel
+ * type `chat`, the owner's id as channel id and the ticket id as thread id. Replies reach the
+ * chat through `withChatChannel`, never the project's Discord channel.
+ */
+const TITLE_MAX = 80;
+export const CHAT_CLOSED_MESSAGE =
+  "This chat's ticket was cancelled. Start a new chat for new work.";
+
+const append = (ticketId: string, role: ChatRole, content: string) =>
+  Effect.gen(function* () {
+    const chats = yield* ChatMessageRepository;
+    const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
+    const createdAt = yield* nowIso;
+    const message: ChatMessage = { id, ticketId, role, content, createdAt };
+    yield* chats.append(message);
+    return message;
+  });
+
+/** True when the ticket's thread is a chat owned by `person`. */
+const ownsChat = (ticketId: string, person: Person) =>
+  Effect.map(
+    Effect.flatMap(TicketRepository, (t) => t.findThread(ticketId)),
+    (thread) =>
+      thread?.channelType === "chat" &&
+      thread.channelId === person.id &&
+      person.channelType !== "chat",
+  );
+
+/**
+ * The chat on `ticketId`, only for its owner: `TicketNotFound` for anyone else, so a chat
+ * can't be told from a missing ticket.
+ */
+export const getMyChat = (ticketId: string, person: Person) =>
+  Effect.gen(function* () {
+    const tickets = yield* TicketRepository;
+    if (!(yield* ownsChat(ticketId, person))) return yield* new TicketNotFound({ ticketId });
+    const ticket = yield* tickets.get(ticketId);
+    const messages = yield* (yield* ChatMessageRepository).list(ticketId);
+    return { ticket, messages };
+  });
+
+/** The tickets of `person`'s chats, most recently active first. */
+export const listMyChats = (person: Person) =>
+  Effect.gen(function* () {
+    const tickets = yield* TicketRepository;
+    const mine = yield* tickets.listInvolving(person);
+    const chats: Ticket[] = [];
+    for (const ticket of mine) if (yield* ownsChat(ticket.id, person)) chats.push(ticket);
+    return chats.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  });
+
+/**
+ * Starts a private chat about work in `projectId`: one Ticket asked for by `person`, with no
+ * Discord thread and no channel notice. Their message is the ticket's request.
+ */
+export const startChat = (input: {
+  readonly person: Person & { readonly name?: string | null | undefined };
+  readonly projectId: string;
+  readonly content: string;
+  readonly routing: PlacementRouting;
+}) =>
+  Effect.gen(function* () {
+    const { person, content } = input;
+    const project = yield* (yield* ProjectRepository).get(input.projectId);
+    const tickets = yield* TicketRepository;
+    const ids = yield* IdGenerator;
+    const at = yield* nowIso;
+    const ticketId = yield* ids.next;
+    const requester = { channelType: person.channelType, id: person.id };
+    const message: InboundMessage = {
+      channelType: "chat",
+      externalId: ticketId,
+      channelId: person.id,
+      threadId: ticketId,
+      sender: { id: person.id, ...(person.name ? { name: person.name } : {}) },
+      content,
+      raw: null,
+      receivedAt: at,
+    };
+    yield* openTicket({
+      ticket: {
+        id: ticketId,
+        projectId: project.id,
+        status: "open",
+        title: content.slice(0, TITLE_MAX),
+        intent: "new_request",
+        inputSummary: content,
+        priority: null,
+        workerType: null,
+        workerId: null,
+        taskTypeId: null,
+        requester,
+        result: null,
+        error: null,
+        createdAt: at,
+        assignedAt: null,
+        startedAt: null,
+        lastActivityAt: at,
+        completedAt: null,
+        updatedAt: at,
+      },
+      message,
+      copyFiles: false,
+      by: { type: "person", id: person.id, name: person.name ?? null },
+    });
+    yield* tickets.linkThread({
+      ticketId,
+      channelType: "chat",
+      channelId: person.id,
+      threadId: ticketId,
+      createdAt: at,
+    });
+    yield* append(ticketId, "member", content);
+    const placement = yield* placeOrQueue({
+      ticketId,
+      requester,
+      routing: input.routing,
+      at,
+    });
+    if (placement.kind === "queued") yield* append(ticketId, "coordinator", QUEUED_MESSAGE);
+    return yield* getMyChat(ticketId, person);
+  });
+
+/**
+ * A follow-up in a chat: recorded on the ticket for the next Worker. A finished, blocked or
+ * stopped ticket is reopened, as a thread follow-up does in Discord.
+ */
+export const sendChatMessage = (input: {
+  readonly person: Person & { readonly name?: string | null | undefined };
+  readonly ticketId: string;
+  readonly content: string;
+  readonly routing: PlacementRouting;
+}) =>
+  Effect.gen(function* () {
+    const { person, ticketId, content } = input;
+    const { ticket } = yield* getMyChat(ticketId, person);
+    const at = yield* nowIso;
+    const message: InboundMessage = {
+      channelType: "chat",
+      externalId: yield* Effect.flatMap(IdGenerator, (g) => g.next),
+      channelId: person.id,
+      threadId: ticketId,
+      sender: { id: person.id, ...(person.name ? { name: person.name } : {}) },
+      content,
+      raw: null,
+      receivedAt: at,
+    };
+    yield* append(ticketId, "member", content);
+    yield* receiveFollowUp({ ticketId, message, at });
+    if (canReopen(ticket.status)) {
+      const reopened = yield* reopenTicket({
+        ticket,
+        by: { type: "person", id: person.id, name: person.name ?? null },
+        at,
+      });
+      if (reopened) {
+        const placement = yield* placeOrQueue({
+          ticketId,
+          requester: reopened.requester ?? { channelType: person.channelType, id: person.id },
+          routing: input.routing,
+          at,
+        });
+        yield* announceReopened({
+          ticketId,
+          from: ticket.status,
+          queued: placement.kind === "queued",
+        });
+      }
+    } else if (isTerminal(ticket.status)) {
+      yield* append(ticketId, "coordinator", CHAT_CLOSED_MESSAGE);
+    }
+    return yield* getMyChat(ticketId, person);
+  });
+
+/**
+ * Wraps the real gateway so replies for `chat` go into the chat's history, and every other
+ * channel passes through. A chat has no threads, reactions, files to fetch, or buttons: a
+ * question to the member is posted as text and answered by writing back.
+ */
+export const withChatChannel = (
+  inner: typeof ChannelGateway.Service,
+): Effect.Effect<
+  typeof ChannelGateway.Service,
+  never,
+  ChatMessageRepository | IdGenerator | Clock
+> =>
+  Effect.gen(function* () {
+    const chats = yield* ChatMessageRepository;
+    const ids = yield* IdGenerator;
+    const clock = yield* Clock;
+    const say = (ticketId: string, content: string) =>
+      Effect.gen(function* () {
+        const id = yield* ids.next;
+        const createdAt = (yield* clock.now).toISOString();
+        yield* chats.append({ id, ticketId, role: "coordinator", content, createdAt });
+        return id;
+      });
+    return {
+      ...inner,
+      send: (reply) =>
+        reply.channelType === "chat" && reply.threadId !== undefined
+          ? Effect.asVoid(say(reply.threadId, reply.content))
+          : inner.send(reply),
+      ask: (request) =>
+        request.channelType === "chat" && request.threadId !== undefined
+          ? Effect.map(
+              say(
+                request.threadId,
+                [request.content, ...request.options.map((o) => `- ${o}`)].join("\n"),
+              ),
+              (messageId) => ({ messageId }),
+            )
+          : request.channelType === "chat"
+            ? Effect.fail(
+                new PromptSendFailed({
+                  channelType: "chat",
+                  message: "a chat prompt needs a ticket",
+                }),
+              )
+            : inner.ask(request),
+    };
+  });

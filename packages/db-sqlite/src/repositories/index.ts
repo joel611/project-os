@@ -1,6 +1,7 @@
 import {
   AuditLogRepository,
   ChannelMessageRepository,
+  ChatMessageRepository,
   EmailRepository,
   KnowledgeBaseRepository,
   MemoryRepository,
@@ -15,6 +16,7 @@ import {
 import { Effect, Layer } from "effect";
 import { DrizzleSqlite } from "./db.ts";
 import { makeChannelMessageRepository } from "./channel-message.ts";
+import { makeChatMessageRepository } from "./chat-message.ts";
 import { makeEmailRepository } from "./email.ts";
 import { makeAuditLogRepository } from "./audit-log.ts";
 import { makeKnowledgeBaseRepository } from "./knowledge-base.ts";
@@ -40,6 +42,7 @@ export const SqliteRepositories = Layer.unwrap(
       Layer.succeed(KnowledgeBaseRepository, makeKnowledgeBaseRepository(db)),
       Layer.succeed(WorkerRepository, makeWorkerRepository(db)),
       Layer.succeed(ChannelMessageRepository, makeChannelMessageRepository(db)),
+      Layer.succeed(ChatMessageRepository, makeChatMessageRepository(db)),
       Layer.succeed(AuditLogRepository, makeAuditLogRepository(db)),
       Layer.succeed(SkillRepository, makeSkillRepository(db)),
       Layer.succeed(RunRepository, makeRunRepository(db)),
