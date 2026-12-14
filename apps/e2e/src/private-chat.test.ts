@@ -218,6 +218,25 @@ describe("private chat", () => {
     expect(bodies).not.toContain("12k");
     expect(bodies).not.toContain("private follow-up");
 
+    // Nor through the activity feed, the project's ticket list or a session transcript.
+    await call(secret, "POST", `/tickets/${ticketId}/runs`, {
+      runId: "run-aaaaaaaa",
+      seq: 0,
+      agent: "claude",
+      events: [{ at: new Date().toISOString(), type: "output", text: "we pay 12k" }],
+    });
+    for (const path of [
+      "/activity?since=2000-01-01T00:00:00Z",
+      `/projects/${projectId}/tickets`,
+      `/tickets/${ticketId}/runs/run-aaaaaaaa`,
+    ]) {
+      const seen = await call(stack.operatorToken, "GET", path);
+      expect(seen.status, path).toBe(200);
+      expect(JSON.stringify(seen.body), path).not.toMatch(/12k|private follow-up/);
+    }
+    const run = await call(adas, "GET", `/tickets/${ticketId}/runs/run-aaaaaaaa`);
+    expect(run.body.events.map((e: { text: string }) => e.text)).toEqual(["we pay 12k"]);
+
     // The owner sees all of it.
     const own = await call(adas, "GET", `/tickets/${ticketId}`);
     const ownBodies = own.body.events.map((e: { body: string }) => e.body).join("|");

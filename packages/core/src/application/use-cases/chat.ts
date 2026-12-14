@@ -252,13 +252,28 @@ const HIDDEN_EVENT_TYPES: ReadonlyArray<TicketEventType> = [
   "result",
   "comment",
   "status_update",
+  "error",
 ];
 
-/**
- * A ticket and its events as `viewer` may see them. In someone else's private chat the
- * ticket's request and title stay (the work is not out of the team's sight), but everything
- * said after it does not: follow-ups, the Worker's progress and result, and the ticket's result.
- */
+// In someone else's private chat the ticket's request and title stay (the work is not out of the
+// team's sight), but nothing said after it does. Every read an admin has goes through these.
+
+/** True when the ticket is a private chat that `viewer` does not own. */
+const isOthersChat = (ticketId: string, viewer: Person | undefined) =>
+  Effect.map(
+    Effect.flatMap(TicketRepository, (t) => t.findThread(ticketId)),
+    (thread) => thread?.channelType === "chat" && thread.channelId !== viewer?.id,
+  );
+
+const redactTicket = <T extends Ticket>(ticket: T): T => ({
+  ...ticket,
+  result: ticket.result === null ? null : CHAT_HIDDEN,
+});
+
+const redactEvent = (event: TicketEvent): TicketEvent =>
+  HIDDEN_EVENT_TYPES.includes(event.type) ? { ...event, body: CHAT_HIDDEN, payload: {} } : event;
+
+/** A ticket and its events as `viewer` may see them. */
 export const hideChatConversation = <
   T extends {
     readonly ticket: Ticket;
@@ -268,19 +283,57 @@ export const hideChatConversation = <
   detail: T,
   viewer: Person | undefined,
 ) =>
-  Effect.map(
-    Effect.flatMap(TicketRepository, (t) => t.findThread(detail.ticket.id)),
-    (thread): T =>
-      thread?.channelType !== "chat" || thread.channelId === viewer?.id
-        ? detail
-        : {
-            ...detail,
-            ticket: {
-              ...detail.ticket,
-              result: detail.ticket.result === null ? null : CHAT_HIDDEN,
-            },
-            events: detail.events.map((e) =>
-              HIDDEN_EVENT_TYPES.includes(e.type) ? { ...e, body: CHAT_HIDDEN, payload: {} } : e,
-            ),
-          },
+  Effect.map(isOthersChat(detail.ticket.id, viewer), (hidden): T =>
+    hidden
+      ? {
+          ...detail,
+          ticket: redactTicket(detail.ticket),
+          events: detail.events.map(redactEvent),
+        }
+      : detail,
+  );
+
+/** A list of tickets as `viewer` may see it. */
+export const hideChatResults = <T extends Ticket>(
+  tickets: ReadonlyArray<T>,
+  viewer: Person | undefined,
+) =>
+  Effect.forEach(tickets, (ticket) =>
+    Effect.map(isOthersChat(ticket.id, viewer), (hidden) =>
+      hidden ? redactTicket(ticket) : ticket,
+    ),
+  );
+
+/** The activity feed as `viewer` may see it. */
+export const hideChatActivity = <
+  T extends {
+    readonly tickets: ReadonlyArray<Ticket>;
+    readonly events: ReadonlyArray<TicketEvent>;
+  },
+>(
+  feed: T,
+  viewer: Person | undefined,
+) =>
+  Effect.gen(function* () {
+    const ids = new Set([...feed.tickets.map((t) => t.id), ...feed.events.map((e) => e.ticketId)]);
+    const hidden = new Set(yield* Effect.filter([...ids], (id) => isOthersChat(id, viewer)));
+    return {
+      ...feed,
+      tickets: feed.tickets.map((t) => (hidden.has(t.id) ? redactTicket(t) : t)),
+      events: feed.events.map((e) => (hidden.has(e.ticketId) ? redactEvent(e) : e)),
+    };
+  });
+
+/** A run as `viewer` may see it: the session transcript repeats the whole conversation. */
+export const hideChatRun = <
+  T extends {
+    readonly run: { readonly ticketId: string };
+    readonly events: ReadonlyArray<unknown>;
+  },
+>(
+  transcript: T,
+  viewer: Person | undefined,
+) =>
+  Effect.map(isOthersChat(transcript.run.ticketId, viewer), (hidden): T =>
+    hidden ? { ...transcript, events: [] } : transcript,
   );

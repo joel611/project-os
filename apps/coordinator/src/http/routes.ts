@@ -42,7 +42,10 @@ import {
   withTaskType,
   updateSkillsInSet,
   getMyChat,
+  hideChatActivity,
   hideChatConversation,
+  hideChatResults,
+  hideChatRun,
   getMyTicket,
   listMyChats,
   sendChatMessage,
@@ -297,6 +300,9 @@ export const httpRoutes = ({
     set.status = result.status;
     return result.body;
   };
+
+  /** Whose words the caller may read in a private chat: only their own. */
+  const viewerOf = async (request: Request) => access.personOf(await access.caller(request));
 
   /**
    * Which Tickets the caller may read: every one with `ticket:read`, else the ones their channel
@@ -885,9 +891,17 @@ export const httpRoutes = ({
           ),
         );
       })
-      .get("/projects/:id/tickets", ({ params, set }) =>
-        reply(set, toResult(listProjectTickets(params.id))),
-      )
+      .get("/projects/:id/tickets", async ({ params, request, set }) => {
+        const viewer = await viewerOf(request);
+        return reply(
+          set,
+          toResult(
+            listProjectTickets(params.id).pipe(
+              Effect.flatMap((tickets) => hideChatResults(tickets, viewer)),
+            ),
+          ),
+        );
+      })
       .get("/workers", ({ set }) => reply(set, toResult(listWorkers(workerStaleMs))))
       .get("/workers/:id", ({ params, set }) =>
         reply(set, toResult(getWorker(params.id, workerStaleMs))),
@@ -925,25 +939,25 @@ export const httpRoutes = ({
           ),
         ),
       )
-      .get("/activity", ({ query, set }) => {
+      .get("/activity", async ({ query, request, set }) => {
         const since = typeof query.since === "string" ? query.since : undefined;
         if (since !== undefined && Number.isNaN(Date.parse(since))) {
           set.status = 400;
           return { error: "since must be an ISO timestamp" };
         }
+        const viewer = await viewerOf(request);
         return reply(
           set,
           toResult(
             readActivity({
               ...(since === undefined ? {} : { since }),
               staleAfterMs: workerStaleMs,
-            }),
+            }).pipe(Effect.flatMap((feed) => hideChatActivity(feed, viewer))),
           ),
         );
       })
       .get("/tickets/:id", async ({ params, request, set }) => {
-        // Whose words an Operator may read: not another member's private chat.
-        const viewer = await access.personOf(await access.caller(request));
+        const viewer = await viewerOf(request);
         return forTicket(request, set, (person) =>
           toResult(
             (person ? getMyTicket(params.id, person) : getTicket({ ticketId: params.id })).pipe(
@@ -970,14 +984,19 @@ export const httpRoutes = ({
           toResult(listTicketRuns(params.id, person).pipe(Effect.map((runs) => ({ runs })))),
         ),
       )
-      .get("/tickets/:id/runs/:runId", ({ params, query, request, set }) => {
+      .get("/tickets/:id/runs/:runId", async ({ params, query, request, set }) => {
         const from = query.from === undefined ? 0 : Number(query.from);
         if (!Number.isSafeInteger(from) || from < 0) {
           set.status = 400;
           return { error: "from must be a chunk number, 0 or more" };
         }
+        const viewer = await viewerOf(request);
         return forTicket(request, set, (person) =>
-          toResult(readTicketRun(params.id, params.runId, person, from)),
+          toResult(
+            readTicketRun(params.id, params.runId, person, from).pipe(
+              Effect.flatMap((transcript) => hideChatRun(transcript, viewer)),
+            ),
+          ),
         );
       })
       .post("/tickets/:id/runs/:runId/stop", async ({ params, request, set }) => {
