@@ -166,14 +166,29 @@ describe("private chat", () => {
     expect(stack.posted).toEqual([]);
   });
 
-  it("turns away an Operator token with no linked person, and bodies that don't fit", async () => {
+  it("lets a password admin with no linked Discord account chat as themselves", async () => {
     const op = stack.operatorToken;
-    expect((await call(op, "GET", "/me/chats")).body).toEqual({ chats: [] });
-    expect((await call(op, "POST", "/me/chats", { projectId, content: "x" })).status).toBe(403);
-    expect((await call(op, "GET", "/me/chats/t1")).status).toBe(404);
-    expect((await call(op, "POST", "/me/chats/t1/messages", { content: "x" })).status).toBe(404);
-    expect((await call(op, "GET", "/me/chats/t1/stream")).status).toBe(404);
+    const started = await call(op, "POST", "/me/chats", { projectId, content: "admin question" });
+    expect(started.status).toBe(201);
+    const ticketId = started.body.ticket.id as string;
+    await workTicket("admin answer");
 
+    const chat = await call(op, "GET", `/me/chats/${ticketId}`);
+    expect(chat.body.messages.map((m: any) => m.role)).toEqual(["member", "coordinator"]);
+    expect((await call(op, "GET", "/me/chats")).body.chats.map((t: any) => t.id)).toEqual([
+      ticketId,
+    ]);
+    // Their own chat is not hidden from them as it is from other admins.
+    expect(JSON.stringify((await call(op, "GET", `/tickets/${ticketId}`)).body)).toContain(
+      "admin answer",
+    );
+    expect(stack.posted).toEqual([]);
+
+    const token = await signInAs(ada, "google-ada", "ada@example.com");
+    expect((await call(token, "GET", `/me/chats/${ticketId}`)).status).toBe(404);
+  });
+
+  it("turns away bodies that don't fit", async () => {
     const token = await signInAs(ada, "google-ada", "ada@example.com");
     expect((await call(token, "POST", "/me/chats", { projectId })).status).toBe(400);
     const { body } = await call(token, "POST", "/me/chats", { projectId, content: "ok" });

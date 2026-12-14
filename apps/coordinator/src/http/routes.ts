@@ -301,8 +301,21 @@ export const httpRoutes = ({
     return result.body;
   };
 
-  /** Whose words the caller may read in a private chat: only their own. */
-  const viewerOf = async (request: Request) => access.personOf(await access.caller(request));
+  /**
+   * Who the caller is in a private chat: their channel person, or for a dashboard user with none,
+   * their own sign-in. A chat needs no Discord account.
+   */
+  const viewerOf = async (request: Request): Promise<Person & { name?: string }> => {
+    const caller = (await access.caller(request)) as Extract<Caller, { kind: "user" }>;
+    // A member always has a channel person, so only a dashboard user reaches the fallback.
+    return (
+      (await access.personOf(caller)) ?? {
+        channelType: "chat",
+        id: caller.userId,
+        name: caller.name,
+      }
+    );
+  };
 
   /**
    * Which Tickets the caller may read: every one with `ticket:read`, else the ones their channel
@@ -388,37 +401,28 @@ export const httpRoutes = ({
         ),
       )
       .get("/me/chats", async ({ request, set }) => {
-        const person = await access.personOf(await access.caller(request));
-        if (!person) return { chats: [] };
+        const person = await viewerOf(request);
         return reply(set, toResult(Effect.map(listMyChats(person), (chats) => ({ chats }))));
       })
       .post("/me/chats", async ({ request, body, set }) => {
-        const person = await access.personOf(await access.caller(request));
+        const person = await viewerOf(request);
         const parsed = decodeBody(StartChat, body);
-        if (!person || !parsed) {
-          set.status = !person ? 403 : 400;
-          return {
-            error: !person
-              ? "Link your Discord account to chat with the Coordinator"
-              : "projectId and content are required",
-          };
+        if (!parsed) {
+          set.status = 400;
+          return { error: "projectId and content are required" };
         }
         return reply(set, toResult(startChat({ person, ...parsed, routing: inbound }), 201));
       })
       .get("/me/chats/:ticketId", async ({ request, params, set }) => {
-        const person = await access.personOf(await access.caller(request));
-        if (!person) {
-          set.status = 404;
-          return { error: "TicketNotFound" };
-        }
+        const person = await viewerOf(request);
         return reply(set, toResult(getMyChat(params.ticketId, person)));
       })
       .post("/me/chats/:ticketId/messages", async ({ request, params, body, set }) => {
-        const person = await access.personOf(await access.caller(request));
+        const person = await viewerOf(request);
         const parsed = decodeBody(SendChatMessage, body);
-        if (!person || !parsed) {
-          set.status = !person ? 404 : 400;
-          return { error: !person ? "TicketNotFound" : "content is required" };
+        if (!parsed) {
+          set.status = 400;
+          return { error: "content is required" };
         }
         return reply(
           set,
@@ -430,9 +434,9 @@ export const httpRoutes = ({
       // Server-sent events: the chat's messages and its ticket's status as they change. The state
       // is read from storage each second, so any Coordinator instance can serve any chat.
       .get("/me/chats/:ticketId/stream", async ({ request, params, set }) => {
-        const person = await access.personOf(await access.caller(request));
-        const first = person ? await run(toResult(getMyChat(params.ticketId, person))) : undefined;
-        if (!person || !first || first.status !== 200) {
+        const person = await viewerOf(request);
+        const first = await run(toResult(getMyChat(params.ticketId, person)));
+        if (first.status !== 200) {
           set.status = 404;
           return { error: "TicketNotFound" };
         }
