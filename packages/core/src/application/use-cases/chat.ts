@@ -45,18 +45,27 @@ const append = (ticketId: string, role: ChatRole, content: string) =>
     return message;
   });
 
+/**
+ * Who reads a chat: their channel person, plus their dashboard sign-in. A chat started before
+ * that sign-in was linked to Discord is filed under the sign-in, so both own it.
+ */
+export type ChatReader = Person & { readonly userId?: string | undefined };
+
+const owns = (reader: ChatReader, ownerId: string) =>
+  ownerId === reader.id || ownerId === reader.userId;
+
 /** True when the ticket's thread is a chat owned by `person`. */
-const ownsChat = (ticketId: string, person: Person) =>
+const ownsChat = (ticketId: string, person: ChatReader) =>
   Effect.map(
     Effect.flatMap(TicketRepository, (t) => t.findThread(ticketId)),
-    (thread) => thread?.channelType === "chat" && thread.channelId === person.id,
+    (thread) => thread?.channelType === "chat" && owns(person, thread.channelId),
   );
 
 /**
  * The chat on `ticketId`, only for its owner: `TicketNotFound` for anyone else, so a chat
  * can't be told from a missing ticket.
  */
-export const getMyChat = (ticketId: string, person: Person) =>
+export const getMyChat = (ticketId: string, person: ChatReader) =>
   Effect.gen(function* () {
     const tickets = yield* TicketRepository;
     if (!(yield* ownsChat(ticketId, person))) return yield* new TicketNotFound({ ticketId });
@@ -66,12 +75,17 @@ export const getMyChat = (ticketId: string, person: Person) =>
   });
 
 /** The tickets of `person`'s chats, most recently active first. */
-export const listMyChats = (person: Person) =>
+export const listMyChats = (person: ChatReader) =>
   Effect.gen(function* () {
     const tickets = yield* TicketRepository;
-    const mine = yield* tickets.listInvolving(person);
+    const mine = new Map<string, Ticket>();
+    const identities: Person[] = [person];
+    if (person.userId !== undefined) identities.push({ channelType: "chat", id: person.userId });
+    for (const identity of identities) {
+      for (const ticket of yield* tickets.listInvolving(identity)) mine.set(ticket.id, ticket);
+    }
     const chats: Ticket[] = [];
-    for (const ticket of mine) if (yield* ownsChat(ticket.id, person)) chats.push(ticket);
+    for (const ticket of mine.values()) if (yield* ownsChat(ticket.id, person)) chats.push(ticket);
     return chats.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   });
 
@@ -152,7 +166,7 @@ export const startChat = (input: {
  * stopped ticket is reopened, as a thread follow-up does in Discord.
  */
 export const sendChatMessage = (input: {
-  readonly person: Person & { readonly name?: string | null | undefined };
+  readonly person: ChatReader & { readonly name?: string | null | undefined };
   readonly ticketId: string;
   readonly content: string;
   readonly routing: PlacementRouting;
@@ -259,10 +273,10 @@ const HIDDEN_EVENT_TYPES: ReadonlyArray<TicketEventType> = [
 // team's sight), but nothing said after it does. Every read an admin has goes through these.
 
 /** True when the ticket is a private chat that `viewer` does not own. */
-const isOthersChat = (ticketId: string, viewer: Person | undefined) =>
+const isOthersChat = (ticketId: string, viewer: ChatReader | undefined) =>
   Effect.map(
     Effect.flatMap(TicketRepository, (t) => t.findThread(ticketId)),
-    (thread) => thread?.channelType === "chat" && thread.channelId !== viewer?.id,
+    (thread) => thread?.channelType === "chat" && !(viewer && owns(viewer, thread.channelId)),
   );
 
 const redactTicket = <T extends Ticket>(ticket: T): T => ({
@@ -281,7 +295,7 @@ export const hideChatConversation = <
   },
 >(
   detail: T,
-  viewer: Person | undefined,
+  viewer: ChatReader | undefined,
 ) =>
   Effect.map(isOthersChat(detail.ticket.id, viewer), (hidden): T =>
     hidden
@@ -296,7 +310,7 @@ export const hideChatConversation = <
 /** A list of tickets as `viewer` may see it. */
 export const hideChatResults = <T extends Ticket>(
   tickets: ReadonlyArray<T>,
-  viewer: Person | undefined,
+  viewer: ChatReader | undefined,
 ) =>
   Effect.forEach(tickets, (ticket) =>
     Effect.map(isOthersChat(ticket.id, viewer), (hidden) =>
@@ -312,7 +326,7 @@ export const hideChatActivity = <
   },
 >(
   feed: T,
-  viewer: Person | undefined,
+  viewer: ChatReader | undefined,
 ) =>
   Effect.gen(function* () {
     const ids = new Set([...feed.tickets.map((t) => t.id), ...feed.events.map((e) => e.ticketId)]);
@@ -332,7 +346,7 @@ export const hideChatRun = <
   },
 >(
   transcript: T,
-  viewer: Person | undefined,
+  viewer: ChatReader | undefined,
 ) =>
   Effect.map(isOthersChat(transcript.run.ticketId, viewer), (hidden): T =>
     hidden ? { ...transcript, events: [] } : transcript,

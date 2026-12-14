@@ -26,7 +26,7 @@ let workerId: string;
 let secret: string;
 
 beforeEach(async () => {
-  stack = await startStack({ classifier, connections: true });
+  stack = await startStack({ classifier, connections: true, allowedEmails: ["boss@example.com"] });
   ({ workerId, secret } = await stack.registerSharedWorker());
   projectId = await stack.linkChannel(CHANNEL);
 });
@@ -35,13 +35,10 @@ afterEach(() => stack.stop());
 const slash = (who: FakeSpeaker, name: string) =>
   forwardCommand(stack.coordinator, fakeCommand(who, name, {})!, fetch);
 
-const signInAs = async (who: FakeSpeaker, sub: string, email: string) => {
+/** A dashboard session from "Sign in with Google" as that account. */
+const signInWithGoogle = async (sub: string, email: string) => {
   stack.oauth!.sub = sub;
   stack.oauth!.email = email;
-  const first = await slash(who, "dashboard");
-  const link = /(http:\/\/\S+\/connect\/\S+)/.exec(first.content)?.[1];
-  expect(link, first.content).toBeDefined();
-  await browse(link!, undefined, "POST");
   const landed = new URL((await browse(`${stack.url}/sign-in/google`)).url);
   const verified = await fetch(`${stack.url}/api/auth/one-time-token/verify`, {
     method: "POST",
@@ -49,6 +46,21 @@ const signInAs = async (who: FakeSpeaker, sub: string, email: string) => {
     body: JSON.stringify({ token: landed.searchParams.get("ott") }),
   });
   return verified.headers.get("set-auth-token")!;
+};
+
+/** Links `who` to that Google account from Discord (`/dashboard`). */
+const link = async (who: FakeSpeaker, sub: string, email: string) => {
+  stack.oauth!.sub = sub;
+  stack.oauth!.email = email;
+  const first = await slash(who, "dashboard");
+  const url = /(http:\/\/\S+\/connect\/\S+)/.exec(first.content)?.[1];
+  expect(url, first.content).toBeDefined();
+  await browse(url!, undefined, "POST");
+};
+
+const signInAs = async (who: FakeSpeaker, sub: string, email: string) => {
+  await link(who, sub, email);
+  return signInWithGoogle(sub, email);
 };
 
 const call = async (token: string, method: string, path: string, body?: unknown) => {
@@ -186,6 +198,30 @@ describe("private chat", () => {
 
     const token = await signInAs(ada, "google-ada", "ada@example.com");
     expect((await call(token, "GET", `/me/chats/${ticketId}`)).status).toBe(404);
+  });
+
+  it("keeps an admin's chats when they link their Discord account afterwards", async () => {
+    const boss = await signInWithGoogle("google-boss", "boss@example.com");
+    const started = await call(boss, "POST", "/me/chats", { projectId, content: "before link" });
+    expect(started.status).toBe(201);
+    const ticketId = started.body.ticket.id as string;
+    await workTicket("first answer");
+
+    await link(ada, "google-boss", "boss@example.com");
+
+    expect((await call(boss, "GET", "/me")).body.person?.id ?? "u-ada").toBe("u-ada");
+    expect((await call(boss, "GET", "/me/chats")).body.chats.map((t: any) => t.id)).toEqual([
+      ticketId,
+    ]);
+    const again = await call(boss, "POST", `/me/chats/${ticketId}/messages`, {
+      content: "after link",
+    });
+    expect(again.status).toBe(200);
+    expect(JSON.stringify((await call(boss, "GET", `/tickets/${ticketId}`)).body)).toContain(
+      "first answer",
+    );
+    // Once, though both of their identities are involved in it now.
+    expect((await call(boss, "GET", "/me/chats")).body.chats).toHaveLength(1);
   });
 
   it("turns away bodies that don't fit", async () => {

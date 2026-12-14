@@ -46,6 +46,7 @@ import {
   hideChatConversation,
   hideChatResults,
   hideChatRun,
+  type ChatReader,
   getMyTicket,
   listMyChats,
   sendChatMessage,
@@ -305,16 +306,15 @@ export const httpRoutes = ({
    * Who the caller is in a private chat: their channel person, or for a dashboard user with none,
    * their own sign-in. A chat needs no Discord account.
    */
-  const viewerOf = async (request: Request): Promise<Person & { name?: string }> => {
+  const viewerOf = async (request: Request): Promise<ChatReader & { name?: string }> => {
     const caller = (await access.caller(request)) as Extract<Caller, { kind: "user" }>;
     // A member always has a channel person, so only a dashboard user reaches the fallback.
-    return (
-      (await access.personOf(caller)) ?? {
-        channelType: "chat",
-        id: caller.userId,
-        name: caller.name,
-      }
-    );
+    const person = (await access.personOf(caller)) ?? {
+      channelType: "chat" as const,
+      id: caller.userId,
+      name: caller.name,
+    };
+    return { ...person, userId: caller.userId };
   };
 
   /**
