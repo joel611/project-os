@@ -29,7 +29,11 @@ const decodeResolved = Schema.decodeUnknownOption(ResolvedAttachments);
 
 const baseUrl = (config: HttpGatewayConfig, channelType: ChannelType) => {
   const base = config.adapterUrls[channelType];
-  return base === undefined ? undefined : base.replace(/\/+$/, "");
+  if (base === undefined) return undefined;
+  // Not a regex: `/\/+$/` backtracks badly on a long run of slashes.
+  let end = base.length;
+  while (end > 0 && base[end - 1] === "/") end--;
+  return base.slice(0, end);
 };
 
 /** POSTs `request` to `<adapter><path>` and returns the decoded body; throws on any failure. */

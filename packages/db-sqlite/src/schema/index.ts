@@ -15,3 +15,4 @@ export * from "./ticket-run.ts";
 export * from "./email.ts";
 export * from "./pull-request-check.ts";
 export * from "./knowledge-base.ts";
+export * from "./chat-message.ts";

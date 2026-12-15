@@ -5,6 +5,7 @@ import {
   FolderKanban,
   Inbox,
   Mail,
+  MessagesSquare,
   LogOut,
   Menu,
   Monitor,
@@ -225,6 +226,13 @@ const MyTicketsLink = () => (
   </Link>
 );
 
+const ChatLink = () => (
+  <Link to="/chat" className={NAV_ITEM} activeProps={{ className: NAV_ACTIVE }}>
+    <MessagesSquare className="size-4 shrink-0" />
+    Chat
+  </Link>
+);
+
 const EmailLink = () => (
   <Link to="/email" className={NAV_ITEM} activeProps={{ className: NAV_ACTIVE }}>
     <Mail className="size-4 shrink-0" />
@@ -261,6 +269,7 @@ const SidebarBody = () => {
         <>
           <nav className="flex flex-col gap-0.5">
             <MyTicketsLink />
+            <ChatLink />
             <EmailLink />
           </nav>
           {canReadProjects && <ProjectsSection />}
@@ -294,6 +303,7 @@ const SidebarBody = () => {
               Connect an agent
             </Link>
             <MyTicketsLink />
+            <ChatLink />
             <EmailLink />
           </nav>
           <ProjectsSection />
