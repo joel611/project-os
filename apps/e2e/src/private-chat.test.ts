@@ -17,7 +17,11 @@ const ada: FakeSpeaker = { channelId: CHANNEL, userId: "u-ada", name: "Ada" };
 const bob: FakeSpeaker = { channelId: CHANNEL, userId: "u-bob", name: "Bob" };
 
 const classifier = Layer.succeed(IntentClassifier, {
-  classify: () => Effect.succeed({ intent: "new_request", confidence: 1 }),
+  classify: ({ content }) =>
+    Effect.succeed({
+      intent: content.startsWith("remember") ? "remember" : "new_request",
+      confidence: 1,
+    }),
 });
 
 let stack: Stack;
@@ -222,6 +226,38 @@ describe("private chat", () => {
     );
     // Once, though both of their identities are involved in it now.
     expect((await call(boss, "GET", "/me/chats")).body.chats).toHaveLength(1);
+  });
+
+  it("saves to project memory from a chat with no Worker", async () => {
+    const op = stack.operatorToken;
+    const memory = async () =>
+      (await call(op, "GET", `/projects/${projectId}/memory`)).body as Array<{ content: string }>;
+
+    const started = await call(op, "POST", "/me/chats", {
+      projectId,
+      content: "remember that renewals are in May",
+    });
+    expect(started.status).toBe(201);
+    expect(started.body.ticket.status).toBe("completed");
+    expect(started.body.messages.at(-1).content).toContain("saved");
+    expect((await memory()).map((m) => m.content)).toEqual(["remember that renewals are in May"]);
+
+    // In a chat already under way, the note is written from the conversation.
+    const ticketId = started.body.ticket.id as string;
+    const again = await call(op, "POST", `/me/chats/${ticketId}/messages`, {
+      content: "remember that too",
+    });
+    expect(again.body.ticket.status).toBe("completed");
+    expect((await memory()).some((m) => m.content.includes("renewals are in May"))).toBe(true);
+    expect(await memory()).toHaveLength(2);
+
+    // A real task in the same chat still goes to a Worker.
+    const task = await call(op, "POST", `/me/chats/${ticketId}/messages`, {
+      content: "draft the renewal mail",
+    });
+    expect(task.body.ticket.status).not.toBe("completed");
+    await workTicket("drafted");
+    expect(stack.posted).toEqual([]);
   });
 
   it("turns away bodies that don't fit", async () => {

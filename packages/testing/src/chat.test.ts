@@ -1,5 +1,10 @@
 import type { ReplyInstruction } from "@project-os/contracts";
 import {
+  AgentRuntime,
+  AgentRuntimeError,
+  ClassifierError,
+  IntentClassifier,
+  MemoryRepository,
   CHAT_CLOSED_MESSAGE,
   ChannelGateway,
   ChatMessageRepository,
@@ -17,7 +22,7 @@ import {
   type Project,
 } from "@project-os/core";
 import { InvalidTransition } from "@project-os/core";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { makeTestLayer } from "./index.ts";
 
@@ -268,6 +273,47 @@ describe("hideChatConversation", () => {
       "(private chat)",
     ]);
     expect(seen.owner).toEqual(seen.detail);
+  });
+});
+
+describe("remembering from a chat", () => {
+  const sendAs = (
+    ticketId: string,
+    answer: ReturnType<(typeof IntentClassifier.Service)["classify"]>,
+  ) =>
+    Effect.provideService(
+      sendChatMessage({ person: ada, ticketId, content: "remember that", routing: {} }),
+      IntentClassifier,
+      { classify: () => answer },
+    );
+
+  it("leaves the message to a Worker when the classifier fails or is unsure", async () => {
+    const seen = await run(
+      Effect.gen(function* () {
+        const { ticket } = yield* start();
+        yield* sendAs(ticket.id, Effect.fail(new ClassifierError({ message: "down" })));
+        yield* sendAs(ticket.id, Effect.succeed({ intent: "remember", confidence: 0.1 }));
+        return yield* (yield* MemoryRepository).list("p1", {});
+      }),
+    );
+    expect(seen).toEqual([]);
+  });
+
+  it("saves the request itself when the note can't be written", async () => {
+    const seen = await run(
+      Effect.gen(function* () {
+        const { ticket } = yield* start();
+        yield* sendAs(ticket.id, Effect.succeed({ intent: "remember", confidence: 1 })).pipe(
+          Effect.provide(
+            Layer.succeed(AgentRuntime, {
+              respond: () => Effect.fail(new AgentRuntimeError({ message: "down" })),
+            }),
+          ),
+        );
+        return yield* (yield* MemoryRepository).list("p1", {});
+      }),
+    );
+    expect(seen.map((m) => m.content)).toEqual(["remember that"]);
   });
 });
 

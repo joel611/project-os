@@ -8,17 +8,22 @@ import {
   TicketNotFound,
 } from "../../domain/index.ts";
 import {
+  AgentRuntime,
   ChannelGateway,
   ChatMessageRepository,
+  IntentClassifier,
   Clock,
   IdGenerator,
   type Person,
   ProjectRepository,
   TicketRepository,
 } from "../ports/index.ts";
+import { writeMemory } from "./memory.ts";
 import { type PlacementRouting, placeOrQueue } from "./placement.ts";
+import { SIDEKICK_WORKER_ID } from "./sidekick.ts";
 import {
   announceReopened,
+  finishSidekickTicket,
   openTicket,
   QUEUED_MESSAGE,
   receiveFollowUp,
@@ -89,6 +94,59 @@ export const listMyChats = (person: ChatReader) =>
     return chats.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   });
 
+type ChatRouting = PlacementRouting & { readonly confidenceThreshold?: number | undefined };
+
+/**
+ * Whether a message only asks to remember something, which the Coordinator does itself, as on
+ * Discord. A classifier that fails leaves the message to a Worker.
+ */
+const asksToRemember = (content: string, projectContext: string, routing: ChatRouting) =>
+  Effect.flatMap(IntentClassifier, (classifier) =>
+    classifier.classify({ content, projectContext }),
+  ).pipe(
+    Effect.map(
+      (r) => r.intent === "remember" && r.confidence >= (routing.confidenceThreshold ?? 0.5),
+    ),
+    Effect.orElseSucceed(() => false),
+  );
+
+/**
+ * Saves what a chat asked to be remembered to the project's memory, and says what was saved.
+ * "Remember that" says nothing by itself, so after the first message the note is written from
+ * the conversation.
+ */
+const rememberFromChat = (input: {
+  readonly ticket: { readonly id: string; readonly projectId: string };
+  readonly person: Person;
+  readonly content: string;
+}) =>
+  Effect.gen(function* () {
+    const { ticket, person, content } = input;
+    const messages = yield* (yield* ChatMessageRepository).list(ticket.id);
+    const note =
+      messages.length <= 1
+        ? content
+        : yield* (yield* AgentRuntime)
+            .respond({
+              sessionId: `chat:${ticket.id}`,
+              requestId: messages.at(-1)!.id,
+              prompt: [
+                "Write the note to save to the project's memory, as the last message asks. Reply with the note only.",
+                ...messages.map((m) => `${m.role}: ${m.content}`),
+              ].join("\n"),
+            })
+            .pipe(Effect.orElseSucceed(() => content));
+    yield* writeMemory({
+      projectId: ticket.projectId,
+      ticketId: ticket.id,
+      type: "manual",
+      title: note.slice(0, TITLE_MAX),
+      content: note,
+      sourceMetadata: { sender: { id: person.id }, channelType: "chat" },
+    });
+    return `I saved this to the project memory:\n${note}`;
+  });
+
 /**
  * Starts a private chat about work in `projectId`: one Ticket asked for by `person`, with no
  * Discord thread and no channel notice. Their message is the ticket's request.
@@ -97,7 +155,7 @@ export const startChat = (input: {
   readonly person: Person & { readonly name?: string | null | undefined };
   readonly projectId: string;
   readonly content: string;
-  readonly routing: PlacementRouting;
+  readonly routing: ChatRouting;
 }) =>
   Effect.gen(function* () {
     const { person, content } = input;
@@ -107,6 +165,7 @@ export const startChat = (input: {
     const at = yield* nowIso;
     const ticketId = yield* ids.next;
     const requester = { channelType: person.channelType, id: person.id };
+    const remember = yield* asksToRemember(content, project.name, input.routing);
     const message: InboundMessage = {
       channelType: "chat",
       externalId: ticketId,
@@ -123,7 +182,7 @@ export const startChat = (input: {
         projectId: project.id,
         status: "open",
         title: content.slice(0, TITLE_MAX),
-        intent: "new_request",
+        intent: remember ? "remember" : "new_request",
         inputSummary: content,
         priority: null,
         workerType: null,
@@ -151,6 +210,28 @@ export const startChat = (input: {
       createdAt: at,
     });
     yield* append(ticketId, "member", content);
+    if (remember) {
+      yield* placeOrQueue({
+        ticketId,
+        requester,
+        executor: "sidekick",
+        routing: input.routing,
+        at,
+      });
+      const text = yield* rememberFromChat({
+        ticket: { id: ticketId, projectId: project.id },
+        person,
+        content,
+      });
+      yield* finishSidekickTicket({
+        ticketId,
+        answer: { ok: true, text },
+        replyTo: { channelType: "chat", channelId: person.id, threadId: ticketId },
+        by: { type: "worker", id: SIDEKICK_WORKER_ID },
+        at,
+      });
+      return yield* getMyChat(ticketId, person);
+    }
     const placement = yield* placeOrQueue({
       ticketId,
       requester,
@@ -169,7 +250,7 @@ export const sendChatMessage = (input: {
   readonly person: ChatReader & { readonly name?: string | null | undefined };
   readonly ticketId: string;
   readonly content: string;
-  readonly routing: PlacementRouting;
+  readonly routing: ChatRouting;
 }) =>
   Effect.gen(function* () {
     const { person, ticketId, content } = input;
@@ -186,6 +267,11 @@ export const sendChatMessage = (input: {
       receivedAt: at,
     };
     yield* append(ticketId, "member", content);
+    // The ticket is left as it is: nothing here is work for its Worker.
+    if (yield* asksToRemember(content, "", input.routing)) {
+      yield* append(ticketId, "coordinator", yield* rememberFromChat({ ticket, person, content }));
+      return yield* getMyChat(ticketId, person);
+    }
     yield* receiveFollowUp({ ticketId, message, at });
     if (canReopen(ticket.status)) {
       const reopened = yield* reopenTicket({
