@@ -10,7 +10,7 @@ import { makeLifecycleNotifications } from "./lifecycle.ts";
 import { piAi } from "./pi-ai.ts";
 import { setupTelemetry } from "./telemetry.ts";
 
-const port = envNumber("PORT", 8080);
+const port = envNumber("PORT", 8787);
 const dbPath = dataPath("project-os.sqlite", process.env.DATABASE_PATH ?? process.env.DB_PATH);
 const orgId = ensureOrg(dbPath, DEFAULT_ORG);
 const publicUrl = env("PUBLIC_URL", `http://localhost:${port}`);

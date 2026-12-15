@@ -21,7 +21,7 @@ ClickUp is optional. For the person who runs project-os. Values go into `.env`.
 Discord caps an upload at 25 MB, so a PM sends a big video through ClickUp: they attach it to a ClickUp task, paste the task link in Discord, and the Worker downloads it with that PM's own ClickUp token (read access follows their workspace permissions). Images and other small files go straight in Discord and need no ClickUp.
 
 1. In ClickUp, open the avatar menu → **Settings → Apps → Create new app**.
-2. Set the **Redirect URL** to `<PUBLIC_URL>/api/auth/callback/clickup`, e.g. `http://localhost:8080/api/auth/callback/clickup`.
+2. Set the **Redirect URL** to `<PUBLIC_URL>/api/auth/callback/clickup`, e.g. `http://localhost:8787/api/auth/callback/clickup`.
 3. Copy the **Client ID** and **Client Secret**:
 
    ```sh

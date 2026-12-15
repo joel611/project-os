@@ -4,7 +4,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
-const coordinator = process.env.COORDINATOR_URL ?? "http://localhost:8080";
+const coordinator = process.env.COORDINATOR_URL ?? "http://localhost:8787";
 
 export default defineConfig({
   plugins: [

@@ -27,8 +27,8 @@ GitHub uses a **GitHub App**, not an OAuth App. A GitHub App's user tokens are l
    | Field                                                  | Value                                                                                          |
    | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
    | GitHub App name                                        | Anything unique, e.g. `project-os-<yourname>`                                                  |
-   | Homepage URL                                           | Your `PUBLIC_URL`, e.g. `http://localhost:8080`                                                |
-   | Callback URL                                           | `<PUBLIC_URL>/api/auth/callback/github`, e.g. `http://localhost:8080/api/auth/callback/github` |
+   | Homepage URL                                           | Your `PUBLIC_URL`, e.g. `http://localhost:8787`                                                |
+   | Callback URL                                           | `<PUBLIC_URL>/api/auth/callback/github`, e.g. `http://localhost:8787/api/auth/callback/github` |
    | Expire user authorization tokens                       | **On** (default). Better Auth refreshes them.                                                  |
    | Request user authorization (OAuth) during installation | Off. People link through `/connect`.                                                           |
    | Enable Device Flow                                     | Off                                                                                            |

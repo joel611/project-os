@@ -50,8 +50,8 @@ Go to **Google Auth Platform** (APIs & Services → OAuth consent screen):
 2. **Application type**: **Web application**.
 3. **Authorized redirect URIs**: add `<PUBLIC_URL>/api/auth/callback/google` for account linking, and `<PUBLIC_URL>/api/auth/callback/google-signin` for signing in to the dashboard with Google. Locally that is:
    ```text
-   http://localhost:8080/api/auth/callback/google
-   http://localhost:8080/api/auth/callback/google-signin
+   http://localhost:8787/api/auth/callback/google
+   http://localhost:8787/api/auth/callback/google-signin
    ```
    No JavaScript origins are needed.
 4. Click **Create** and copy the values into `.env`:
