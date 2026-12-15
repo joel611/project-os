@@ -80,8 +80,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
 /**
  * Keeps a server-sent event stream open until `signal` aborts. When the stream fails or ends it
  * is opened again, after a wait that doubles from 1s up to 30s and starts over once a stream
- * connects. A stream silent for 10s counts as ended. The server starts each stream with a snapshot, so a reconnect catches up on what was
- * missed. A 4xx answer (signed out, no such chat) stops for good: asking again gets the same.
+ * connects. A stream silent for 10s counts as ended. The server starts each stream with a
+ * snapshot, so a reconnect catches up on what was missed. A 4xx answer (signed out, no such
+ * chat) stops for good: asking again gets the same.
  */
 export const followSse = async (
   open: (signal: AbortSignal) => Promise<Response>,

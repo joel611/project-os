@@ -118,6 +118,17 @@ describe("followSse", () => {
     expect(s.waits).toEqual([]);
   });
 
+  it("stops waiting to retry as soon as the page is left", async () => {
+    const controller = new AbortController();
+    const open = async (): Promise<Response> => {
+      setTimeout(() => controller.abort(), 10);
+      throw new Error("offline");
+    };
+    const started = Date.now();
+    await followSse(open, () => {}, controller.signal);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   it("does not open again once aborted", async () => {
     const controller = new AbortController();
     let opens = 0;
