@@ -29,7 +29,7 @@ import {
   ASSIGNABLE_STATUSES,
   assignTargets,
   EVENT,
-  hasAttachments,
+  fileSends,
   newestFirst,
   relativeTime,
   workerName,
@@ -53,6 +53,7 @@ const when = (iso: string | null, now: Date) => (iso ? relativeTime(iso, now) : 
 
 const Main = ({ ticket, events }: TicketDetail) => {
   const now = useNow();
+  const sends = fileSends(events);
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {ticket.error && (
@@ -74,7 +75,7 @@ const Main = ({ ticket, events }: TicketDetail) => {
           <p className="text-sm leading-relaxed whitespace-pre-wrap">{ticket.inputSummary}</p>
         </section>
       )}
-      {hasAttachments(events) && <TicketFiles ticketId={ticket.id} />}
+      {sends > 0 && <TicketFiles ticketId={ticket.id} sends={sends} />}
       <TicketRuns ticket={ticket} interval={ticketDetailInterval(ticket)} />
       <section className="flex flex-col gap-1 rounded-xl border bg-card p-5 shadow-card sm:p-6">
         <h2 className="pb-4 text-sm font-semibold">Activity</h2>
