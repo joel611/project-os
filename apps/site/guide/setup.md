@@ -68,10 +68,10 @@ Account linking stays off until at least one of the Google, GitHub or ClickUp cl
 ```sh
 # Where browsers reach the Coordinator. Used for connect links and OAuth callbacks,
 # and must match the redirect / callback URLs you registered for each connector.
-PUBLIC_URL=http://localhost:8080
+PUBLIC_URL=http://localhost:8787
 ```
 
-`http://localhost:8080` only works for people opening the link on the machine running the Coordinator. For teammates on other machines, expose the Coordinator on an HTTPS URL (a tunnel such as `cloudflared` or `ngrok`, or a real deploy), set `PUBLIC_URL` to it, and update the Google redirect URI and the GitHub callback URL to match. Google only allows `http://` redirect URIs for `localhost`.
+`http://localhost:8787` only works for people opening the link on the machine running the Coordinator. For teammates on other machines, expose the Coordinator on an HTTPS URL (a tunnel such as `cloudflared` or `ngrok`, or a real deploy), set `PUBLIC_URL` to it, and update the Google redirect URI and the GitHub callback URL to match. Google only allows `http://` redirect URIs for `localhost`.
 
 How a person links an account:
 

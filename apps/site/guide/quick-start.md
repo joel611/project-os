@@ -18,7 +18,7 @@ Fill in `.env`:
 ## 2. Start the Coordinator
 
 ```sh
-docker compose up --build            # Coordinator :8080 (with the Discord bot), Grafana :3000
+docker compose up --build            # Coordinator :8787 (with the Discord bot), Grafana :3000
 
 # one-time seed (replace with your Discord channel ID)
 docker compose exec -e SEED_DISCORD_CHANNEL_ID=<channel-id> coordinator bun run seed
@@ -28,7 +28,7 @@ SQLite and agent state live in the `coordinator-data` volume (`/data`). To run w
 
 ```sh
 bun run --cwd apps/coordinator dev
-curl http://localhost:8080/health
+curl http://localhost:8787/health
 ```
 
 ## 3. Start a worker
@@ -37,7 +37,7 @@ The Watcher runs on your computer. It needs the `claude` CLI installed and signe
 
 ```sh
 set -a; . ./.env; set +a
-bun apps/watcher/src/main.bun.ts register <code> --server http://localhost:8080
+bun apps/watcher/src/main.bun.ts register <code> --server http://localhost:8787
 # Later runs need no code:
 bun apps/watcher/src/main.bun.ts
 ```
@@ -51,7 +51,7 @@ bun run --cwd apps/web dev
 # → http://localhost:5173
 ```
 
-The dashboard expects the Coordinator on `:8080` (override with `COORDINATOR_URL`). Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, or with Google ([Dashboard sign-in](setup.md#dashboard-sign-in)). You should see projects, live tickets, Project Memory, and worker health refreshing every few seconds. `bun run --cwd apps/web build` exports the dashboard as a static site.
+The dashboard expects the Coordinator on `:8787` (override with `COORDINATOR_URL`). Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, or with Google ([Dashboard sign-in](setup.md#dashboard-sign-in)). You should see projects, live tickets, Project Memory, and worker health refreshing every few seconds. `bun run --cwd apps/web build` exports the dashboard as a static site.
 
 ![A project page in the dashboard with its sources, tickets and workers](../images/dashboard-project.png)
 
