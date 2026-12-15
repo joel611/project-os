@@ -9,6 +9,6 @@ docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" .devco
 # Read by compose.yml.
 cat >.devcontainer/.env <<ENV
 DEV_IMAGE=$image
-WORKSPACE=$PWD
+WORKSPACE=$(pwd -P)
 GIT_COMMON_DIR=$(git rev-parse --path-format=absolute --git-common-dir)
 ENV
