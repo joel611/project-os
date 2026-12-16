@@ -6,7 +6,7 @@ import { SendHorizonal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api";
 import { chatLibrary, isOpenUi } from "@/chat/library";
-import { readSse } from "@/chat/sse";
+import { followSse } from "@/chat/sse";
 import { Empty, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -189,29 +189,27 @@ export const ChatThread = ({ ticketId }: { ticketId: string }) => {
   });
   const bottom = useRef<HTMLDivElement>(null);
 
-  // The stream sends the chat as it is, then each new message and status change.
+  // The stream sends the chat as it is, then each new message and status change. It reopens
+  // when it drops, and its opening snapshot catches the page up, so the query never polls.
   useEffect(() => {
     const controller = new AbortController();
-    void api
-      .openChatStream(ticketId, controller.signal)
-      .then((response) =>
-        readSse(response, (frame) => {
-          queryClient.setQueryData<ChatViewData>(key, (old) => {
-            if (frame.event === "snapshot") return frame.data as ChatViewData;
-            if (!old) return old;
-            if (frame.event === "status") {
-              return { ...old, ticket: frame.data as ChatViewData["ticket"] };
-            }
-            const message = frame.data as ChatMessage;
-            return old.messages.some((m) => m.id === message.id)
-              ? old
-              : { ...old, messages: [...old.messages, message] };
-          });
-        }),
-      )
-      .catch(() => {
-        // Offline or left the page: the next load fetches the chat again.
-      });
+    void followSse(
+      (signal) => api.openChatStream(ticketId, signal),
+      (frame) => {
+        queryClient.setQueryData<ChatViewData>(key, (old) => {
+          if (frame.event === "snapshot") return frame.data as ChatViewData;
+          if (!old) return old;
+          if (frame.event === "status") {
+            return { ...old, ticket: frame.data as ChatViewData["ticket"] };
+          }
+          const message = frame.data as ChatMessage;
+          return old.messages.some((m) => m.id === message.id)
+            ? old
+            : { ...old, messages: [...old.messages, message] };
+        });
+      },
+      controller.signal,
+    );
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticketId]);

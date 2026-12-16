@@ -14,7 +14,7 @@ import {
   groupSources,
   groupWorkers,
   assignTargets,
-  hasAttachments,
+  fileSends,
   isShownInline,
   lastSeen,
   newestFirst,
@@ -284,24 +284,27 @@ describe("workers", () => {
   });
 });
 
-describe("hasAttachments", () => {
+describe("fileSends", () => {
   const ref = { id: "a1", filename: "x.png", contentType: "image/png", size: 1 };
 
-  it("is true when a created or follow_up event carries files", () => {
-    expect(hasAttachments([{ payload: null }, { payload: { attachments: [ref] } }])).toBe(true);
+  it("counts the created and follow_up events that carry files", () => {
+    expect(fileSends([{ payload: null }, { payload: { attachments: [ref] } }])).toBe(1);
+    expect(
+      fileSends([{ payload: { attachments: [ref] } }, { payload: { attachments: [ref, ref] } }]),
+    ).toBe(2);
   });
 
-  it("is false for text-only tickets and malformed payloads", () => {
-    expect(hasAttachments([])).toBe(false);
+  it("is 0 for text-only tickets and malformed payloads", () => {
+    expect(fileSends([])).toBe(0);
     expect(
-      hasAttachments([
+      fileSends([
         { payload: null },
         { payload: "text" },
         { payload: { sender: { id: "u1" } } },
         { payload: { attachments: [] } },
         { payload: { attachments: "no" } },
       ]),
-    ).toBe(false);
+    ).toBe(0);
   });
 });
 

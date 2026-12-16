@@ -9,9 +9,10 @@ import { api } from "@/api";
  * The files people sent on a ticket: pictures drawn in place (click to open full size), other
  * files as downloads. A link that can't be read any more says why instead of vanishing.
  */
-export const TicketFiles = ({ ticketId }: { ticketId: string }) => {
+export const TicketFiles = ({ ticketId, sends }: { ticketId: string; sends: number }) => {
   const files = useQuery({
-    queryKey: ["ticket-attachments", ticketId],
+    // `sends` grows when a follow-up brings more files, which asks for the links again.
+    queryKey: ["ticket-attachments", ticketId, sends],
     queryFn: () => api.ticketAttachments(ticketId),
     // Stored files get a one-hour link; refetching is cheap but asks Discord for the rest.
     staleTime: 10 * 60_000,

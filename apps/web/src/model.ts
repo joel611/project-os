@@ -265,14 +265,15 @@ export const assignTargets = <W extends Worker & { readonly status: WorkerStatus
 };
 
 /**
- * Whether anyone sent files on this ticket (its `created` or `follow_up` events carry a list),
- * so the dashboard only asks for download links when there is something to show.
+ * How many messages on this ticket sent files (its `created` or `follow_up` events carry a list).
+ * The dashboard asks for download links only when there is something to show, and again only
+ * when this count grows.
  */
-export const hasAttachments = (events: ReadonlyArray<Pick<TicketEvent, "payload">>): boolean =>
-  events.some((e) => {
+export const fileSends = (events: ReadonlyArray<Pick<TicketEvent, "payload">>): number =>
+  events.filter((e) => {
     const attachments = (e.payload as { attachments?: unknown } | null)?.attachments;
     return Array.isArray(attachments) && attachments.length > 0;
-  });
+  }).length;
 
 /** Types the browser draws as a picture. SVG is left out: it is a document, not a bitmap. */
 export const isShownInline = (contentType: string | null): boolean =>
