@@ -7,7 +7,7 @@ bun run --cwd apps/web dev     # http://localhost:5173
 bun run --cwd apps/web build   # static export in dist/client
 ```
 
-The dev server proxies `/api/*` to the Coordinator at `COORDINATOR_URL` (default `http://localhost:8787`), so locally the Coordinator needs no CORS. Data refreshes every 3 seconds.
+The dev server proxies `/api/*` to the Coordinator at `COORDINATOR_URL` (default `http://localhost:8080`), so locally the Coordinator needs no CORS. Data refreshes every 3 seconds.
 
 ## Static export
 

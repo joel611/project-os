@@ -23,7 +23,7 @@ const { values } = parseArgs({
 });
 
 const coordinator = {
-  url: env("COORDINATOR_URL", "http://localhost:8787"),
+  url: env("COORDINATOR_URL", "http://localhost:8080"),
   token: env("COORDINATOR_SERVICE_TOKEN"),
 };
 const port = envNumber("DISCORD_SPLIT_GATEWAY_PORT", 8081);

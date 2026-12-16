@@ -7,7 +7,7 @@ import { env, envNumber } from "@project-os/config";
 const discord = createDiscord({
   token: env("DISCORD_BOT_TOKEN"),
   coordinator: {
-    url: env("COORDINATOR_URL", "http://localhost:8787"),
+    url: env("COORDINATOR_URL", "http://localhost:8080"),
     // The Coordinator accepts messages, commands and clicks only with its service token.
     token: env("COORDINATOR_SERVICE_TOKEN"),
   },

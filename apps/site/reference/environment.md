@@ -13,7 +13,7 @@ The Coordinator's own settings. Each feature below has its own table.
 | `ADMIN_EMAIL`               | Yes\*    |                           | The dashboard operator, created on first start. \*Without it and `ADMIN_PASSWORD`, nobody can sign in (sign-up is off)                                                      |
 | `ADMIN_PASSWORD`            | Yes\*    |                           | The operator's password, at least 8 characters. Never overwritten once the operator exists                                                                                  |
 | `ADMIN_EMAILS`              | No       |                           | More emails allowed into the dashboard, comma-separated. They sign in with Google and start as admins                                                                       |
-| `PORT`                      | No       | `8787`                    | Port the Coordinator listens on (host runs)                                                                                                                                 |
+| `PORT`                      | No       | `8080`                    | Port the Coordinator listens on (host runs)                                                                                                                                 |
 | `PUBLIC_URL`                | No       | `http://localhost:$PORT`  | Where browsers and registered workers reach the Coordinator. Used for connect links, OAuth callbacks and attachment links                                                   |
 | `WEB_ORIGIN`                | No       |                           | Origins allowed to call the API (CORS), comma-separated. The first is where Google sign-in returns to. `alchemy deploy` sets it to the dashboard URL                        |
 | `DATABASE_PATH`             | No       | `.data/project-os.sqlite` | SQLite file (host runs). Relative paths resolve against the repo root. `DB_PATH` is read as a fallback                                                                      |
@@ -58,7 +58,7 @@ Only when Discord runs in its own process (a Cloudflare Coordinator, or a split 
 | ---------------------------- | -------- | ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DISCORD_SPLIT_GATEWAY_URL`  | No       |                         | Coordinator | Where the Coordinator posts replies. Set, the Coordinator ignores `DISCORD_BOT_TOKEN`. On Cloudflare, set it to skip the gateway Container |
 | `DISCORD_SPLIT_GATEWAY_PORT` | No       | `8081`                  | Gateway     | Port the gateway's `/reply` listens on                                                                                                     |
-| `COORDINATOR_URL`            | No       | `http://localhost:8787` | Gateway     | Where the gateway forwards messages. It also sends `COORDINATOR_SERVICE_TOKEN` and reads `DISCORD_BOT_TOKEN`                               |
+| `COORDINATOR_URL`            | No       | `http://localhost:8080` | Gateway     | Where the gateway forwards messages. It also sends `COORDINATOR_SERVICE_TOKEN` and reads `DISCORD_BOT_TOKEN`                               |
 
 ## Channel Digest
 
@@ -219,7 +219,7 @@ How they reach a worker is in [How skills reach a worker](../workers/skills.md).
 
 | Variable               | Required | Default                 | Description                                                                                                             |
 | ---------------------- | -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `COORDINATOR_URL`      | No       | `http://localhost:8787` | Where the Vite dev server proxies `/api`                                                                                |
+| `COORDINATOR_URL`      | No       | `http://localhost:8080` | Where the Vite dev server proxies `/api`                                                                                |
 | `VITE_COORDINATOR_URL` | No       |                         | Build time. The built dashboard calls this Coordinator directly instead of `/api`. The deploy sets it from `PUBLIC_URL` |
 
 ## Cloudflare deploy (Alchemy)

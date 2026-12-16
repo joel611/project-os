@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compose=(docker compose --profile vm)
-export PUBLIC_URL=http://host.docker.internal:8787
+export PUBLIC_URL=http://host.docker.internal:8080
 export WATCHER_INSTALL_COMMAND=true
-url=${COORDINATOR_URL:-http://localhost:8787}
+url=${COORDINATOR_URL:-http://localhost:8080}
 
 case "${1:-}" in
   up)
