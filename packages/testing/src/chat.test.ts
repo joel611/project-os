@@ -1,4 +1,4 @@
-import type { ReplyInstruction } from "@project-os/contracts";
+import type { ChatView, ReplyInstruction } from "@project-os/contracts";
 import {
   AgentRuntime,
   AgentRuntimeError,
@@ -7,8 +7,10 @@ import {
   MemoryRepository,
   CHAT_CLOSED_MESSAGE,
   ChannelGateway,
+  ChatAcknowledger,
   ChatMessageRepository,
   changeTicketStatus,
+  chatAck,
   getMyChat,
   hideChatConversation,
   listMyChats,
@@ -22,7 +24,7 @@ import {
   type Project,
 } from "@project-os/core";
 import { InvalidTransition } from "@project-os/core";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { makeTestLayer } from "./index.ts";
 
@@ -369,5 +371,89 @@ describe("withChatChannel", () => {
     expect(result.other).toEqual({ messageId: "discord-msg" });
     expect(result.stored.map((m) => m.content)).toEqual(["hi", "Which?\n- A\n- B"]);
     expect(result.posted.messageId).toBe(result.stored[1]!.id);
+  });
+});
+
+describe("chatAck", () => {
+  /** Runs `eff` with a chat acknowledger answering `chunks`, recording each request. */
+  const withAck = <A, E>(chunks: ReadonlyArray<string>, eff: Effect.Effect<A, E, any>) => {
+    const calls: unknown[] = [];
+    const acknowledger = {
+      layer: Layer.succeed(ChatAcknowledger, {
+        stream: (input) =>
+          Stream.suspend(() => {
+            calls.push(input);
+            return Stream.fromIterable(chunks);
+          }),
+      }),
+    };
+    const t = makeTestLayer({ acknowledger });
+    const done = Effect.runPromise(
+      Effect.gen(function* () {
+        yield* (yield* ProjectRepository).insert(project);
+        return yield* eff;
+      }).pipe(Effect.provide(t.layer)) as Effect.Effect<A, E>,
+    );
+    return { done, calls };
+  };
+
+  /** The chat as a placed (not queued) send leaves it: the member's message last. */
+  const placed = (chat: ChatView): ChatView => ({
+    ...chat,
+    messages: chat.messages.filter((m) => m.role === "member"),
+  });
+
+  it("asks for the newest message, saying whether it follows up, and saves the answer", async () => {
+    const { done, calls } = withAck(
+      ["On it", "."],
+      Effect.gen(function* () {
+        const first = yield* start();
+        const ack = (yield* chatAck(placed(first)))!;
+        yield* Stream.runDrain(ack.text);
+        const again = yield* sendChatMessage({
+          person: ada,
+          ticketId: first.ticket.id,
+          content: "and the budget",
+          routing: {},
+        });
+        yield* Stream.runDrain((yield* chatAck(again))!.text);
+        return { ack, chat: yield* getMyChat(first.ticket.id, ada) };
+      }),
+    );
+    const { ack, chat } = await done;
+    expect(calls).toEqual([
+      { projectName: "Acme", content: "plan the launch", followUp: false },
+      { projectName: "Acme", content: "and the budget", followUp: true },
+    ]);
+    expect(chat.messages.find((m) => m.id === ack.id)).toMatchObject({
+      role: "coordinator",
+      content: "On it.",
+    });
+  });
+
+  it("saves nothing when the model writes nothing", async () => {
+    const { done } = withAck(
+      [" "],
+      Effect.gen(function* () {
+        const first = yield* start();
+        yield* Stream.runDrain((yield* chatAck(placed(first)))!.text);
+        return yield* getMyChat(first.ticket.id, ada);
+      }),
+    );
+    // The queued note only: no acknowledgement was saved.
+    expect((await done).messages.map((m) => m.role)).toEqual(["member", "coordinator"]);
+  });
+
+  it("is not due when the send already has a Coordinator line", async () => {
+    const { done, calls } = withAck(
+      ["On it"],
+      Effect.gen(function* () {
+        const first = yield* start();
+        // Queued: the send already told the chat so.
+        return yield* chatAck(first);
+      }),
+    );
+    expect(await done).toBeUndefined();
+    expect(calls).toEqual([]);
   });
 });

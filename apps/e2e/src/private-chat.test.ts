@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { IntentClassifier } from "@project-os/core";
+import { makeChatAcknowledgerFake } from "@project-os/testing";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { forwardCommand } from "../../../packages/channel-discord/src/commands.ts";
@@ -126,6 +127,123 @@ const readStream = async (token: string, path: string, until: (frames: string[])
   return frames();
 };
 
+/** Sends with `accept: text/event-stream` and reads the answer to its end, as parsed frames. */
+const sendStreaming = async (token: string, path: string, body: unknown) => {
+  const res = await fetch(`${stack.url}${path}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "text/event-stream",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  expect(res.headers.get("content-type")).toContain("text/event-stream");
+  const frames = (await res.text())
+    .split("\n\n")
+    .filter((f) => f.startsWith("event: "))
+    .map((f) => {
+      const [event, data] = f.split("\n");
+      return { event: event!.slice("event: ".length), data: JSON.parse(data!.slice(6)) as any };
+    });
+  return { status: res.status, frames };
+};
+
+const deltas = (frames: ReadonlyArray<{ event: string; data: any }>) =>
+  frames
+    .filter((f) => f.event === "delta")
+    .map((f) => f.data.text)
+    .join("");
+
+describe("a send's streamed answer", () => {
+  it("streams the Coordinator's acknowledgement and saves it once", async () => {
+    const op = stack.operatorToken;
+    const started = await sendStreaming(op, "/me/chats", {
+      projectId,
+      content: "digest this email",
+    });
+    expect(started.status).toBe(201);
+    const [routed, ...rest] = started.frames;
+    expect(routed!.event).toBe("chat");
+    expect(routed!.data.chat.messages.map((m: any) => m.role)).toEqual(["member"]);
+    const ackId = routed!.data.ackId as string;
+    expect(ackId).toBeTypeOf("string");
+    expect(deltas(rest)).toBe("On it: digest this email");
+    expect(rest.filter((f) => f.event === "delta").length).toBeGreaterThan(1);
+    const last = rest.at(-1)!;
+    expect(last.event).toBe("chat");
+    expect(last.data.ackId).toBeNull();
+    expect(last.data.chat.messages.at(-1)).toMatchObject({
+      id: ackId,
+      role: "coordinator",
+      content: "On it: digest this email",
+    });
+
+    // A follow-up keeps the page's own id for the member's message.
+    const ticketId = routed!.data.chat.ticket.id as string;
+    const id = crypto.randomUUID();
+    const followed = await sendStreaming(op, `/me/chats/${ticketId}/messages`, {
+      content: "and the attachment",
+      id,
+    });
+    expect(followed.frames[0]!.data.chat.messages.at(-1)).toMatchObject({ id, role: "member" });
+    expect(deltas(followed.frames)).toBe("On it: and the attachment");
+
+    const chat = await call(op, "GET", `/me/chats/${ticketId}`);
+    expect(chat.body.messages.map((m: any) => [m.role, m.content])).toEqual([
+      ["member", "digest this email"],
+      ["coordinator", "On it: digest this email"],
+      ["member", "and the attachment"],
+      ["coordinator", "On it: and the attachment"],
+    ]);
+  });
+
+  it("sends no acknowledgement when the send already answered", async () => {
+    const op = stack.operatorToken;
+    const { frames } = await sendStreaming(op, "/me/chats", {
+      projectId,
+      content: "remember we deploy on Fridays",
+    });
+    expect(frames.map((f) => f.event)).toEqual(["chat"]);
+    expect(frames[0]!.data.ackId).toBeNull();
+    expect(frames[0]!.data.chat.messages.map((m: any) => m.role)).toEqual([
+      "member",
+      "coordinator",
+    ]);
+  });
+
+  it("refuses a message id that is not a UUID", async () => {
+    const op = stack.operatorToken;
+    const { body } = await call(op, "POST", "/me/chats", { projectId, content: "first" });
+    const res = await call(op, "POST", `/me/chats/${body.ticket.id}/messages`, {
+      content: "again",
+      id: "not-a-uuid",
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("keeps the send when the model fails, with no acknowledgement saved", async () => {
+    stack.stop();
+    stack = await startStack({
+      classifier,
+      acknowledger: makeChatAcknowledgerFake({ fail: "rate limited" }),
+    });
+    await stack.registerSharedWorker();
+    projectId = await stack.linkChannel(CHANNEL);
+    const op = stack.operatorToken;
+
+    const { status, frames } = await sendStreaming(op, "/me/chats", { projectId, content: "go" });
+    expect(status).toBe(201);
+    expect(frames.map((f) => f.event)).toEqual(["chat", "delta", "chat"]);
+    const ticketId = frames[0]!.data.chat.ticket.id as string;
+    expect(frames.at(-1)!.data.chat.messages.map((m: any) => m.role)).toEqual(["member"]);
+
+    const json = await call(op, "POST", `/me/chats/${ticketId}/messages`, { content: "again" });
+    expect(json.status).toBe(200);
+    expect(json.body.messages.map((m: any) => m.role)).toEqual(["member", "member"]);
+  });
+});
+
 describe("private chat", () => {
   it("runs a chat to a result without touching the project's Discord channel", async () => {
     const token = await signInAs(ada, "google-ada", "ada@example.com");
@@ -138,7 +256,13 @@ describe("private chat", () => {
       content: "draft a summary of the Q4 plan",
     });
     expect(started.status).toBe(201);
-    expect(started.body.messages.map((m: { role: string }) => m.role)).toEqual(["member"]);
+    // The JSON answer waits for the Coordinator's acknowledgement and includes it.
+    expect(
+      started.body.messages.map((m: { role: string; content: string }) => [m.role, m.content]),
+    ).toEqual([
+      ["member", "draft a summary of the Q4 plan"],
+      ["coordinator", "On it: draft a summary of the Q4 plan"],
+    ]);
     const ticketId = started.body.ticket.id as string;
     expect(started.body.ticket.requester).toEqual({ channelType: "discord", id: "u-ada" });
 
@@ -190,7 +314,11 @@ describe("private chat", () => {
     await workTicket("admin answer");
 
     const chat = await call(op, "GET", `/me/chats/${ticketId}`);
-    expect(chat.body.messages.map((m: any) => m.role)).toEqual(["member", "coordinator"]);
+    expect(chat.body.messages.map((m: any) => m.role)).toEqual([
+      "member",
+      "coordinator",
+      "coordinator",
+    ]);
     expect((await call(op, "GET", "/me/chats")).body.chats.map((t: any) => t.id)).toEqual([
       ticketId,
     ]);

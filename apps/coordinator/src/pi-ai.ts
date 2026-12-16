@@ -1,4 +1,8 @@
-import { makeIntentClassifier, newModels } from "@project-os/agent-runtime/classifier";
+import {
+  makeChatAcknowledger,
+  makeIntentClassifier,
+  newModels,
+} from "@project-os/agent-runtime/classifier";
 import type { AgentRuntimeOptions } from "@project-os/agent-runtime";
 import { formatModelRef, modelConfig } from "@project-os/config";
 import type { AgentRuntime, Sidekick } from "@project-os/core";
@@ -23,14 +27,15 @@ export const piAi =
     const models = newModels();
     const refs = modelConfig(env);
     // Checked even where the chat model runs elsewhere (a Durable Object), to fail fast.
-    if (!models.getModel(refs.default.provider, refs.default.modelId)) {
-      throw new Error(`Unknown DEFAULT_MODEL ${formatModelRef(refs.default)}`);
-    }
+    const chatModel = models.getModel(refs.default.provider, refs.default.modelId);
+    if (!chatModel) throw new Error(`Unknown DEFAULT_MODEL ${formatModelRef(refs.default)}`);
     const jev = models.getModelOfType("classifier", refs.decision.provider, refs.decision.modelId);
     if (!jev) throw new Error(`Unknown DECISION_MODEL ${formatModelRef(refs.decision)}`);
     return Layer.orDie(
       Layer.mergeAll(
         makeIntentClassifier({ classifier: models, model: jev }),
+        // Here, not in the Durable Object: the acknowledgement streams straight to the page.
+        makeChatAcknowledger({ client: models, model: chatModel }),
         agent({ models, model: refs.default, adminActions }),
         channelDigester(models, refs.channelDigest),
         wikiMaintainer(models, refs.knowledgeBase),

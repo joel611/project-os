@@ -10,6 +10,7 @@ import {
   AgentRuntimeEcho,
   classifierReturning,
   makeChannelDigesterRecording,
+  makeChatAcknowledgerFake,
   makeWikiMaintainerRecording,
   makeEmailClassifierFake,
   makeSidekickRecording,
@@ -81,6 +82,7 @@ const assemble = (
       Layer.mergeAll(
         classifierReturning("new_request"),
         AgentRuntimeEcho,
+        makeChatAcknowledgerFake().layer,
         makeSidekickRecording().layer,
         makeChannelDigesterRecording().layer,
         makeWikiMaintainerRecording().layer,

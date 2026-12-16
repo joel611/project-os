@@ -11,6 +11,7 @@ import {
   DEFAULT_CHANNEL_DIGEST,
   type DigestRun,
   digestChannels,
+  type ChatAcknowledger,
   type IntentClassifier,
   issueSandboxToken,
   recordSandboxRun,
@@ -21,6 +22,7 @@ import {
 import { DrizzleBun, ensureOrg, LocalLive } from "@project-os/infra-local";
 import {
   AgentRuntimeEcho,
+  makeChatAcknowledgerFake,
   type ChannelDigestCall,
   makeChannelDigesterRecording,
   makeWikiMaintainerRecording,
@@ -222,6 +224,8 @@ const isLocal = (input: string | URL | Request) => {
 
 export const startStack = async (options: {
   readonly classifier: Layer.Layer<IntentClassifier>;
+  /** Replace the default chat acknowledger (`On it: <message>`, a word per chunk). */
+  readonly acknowledger?: { readonly layer: Layer.Layer<ChatAcknowledger> };
   /**
    * Google and GitHub against a fake OAuth server: account linking, and Google sign-in for a
    * stand-in dashboard (`webUrl`).
@@ -455,6 +459,7 @@ export const startStack = async (options: {
       Layer.mergeAll(
         options.classifier,
         AgentRuntimeEcho,
+        (options.acknowledger ?? makeChatAcknowledgerFake()).layer,
         sidekick.layer,
         digester.layer,
         wiki.layer,

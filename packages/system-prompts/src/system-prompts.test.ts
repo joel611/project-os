@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   ADMIN_SESSION_INSTRUCTIONS,
   CHANNEL_DIGEST_INSTRUCTIONS,
+  CHAT_ACK_INSTRUCTIONS,
+  chatAckRequest,
   emailClassifyMessage,
   emailProjectCriteria,
   channelDigestRequest,
@@ -174,6 +176,17 @@ describe("channel digest", () => {
   });
 });
 
+describe("chatAckRequest", () => {
+  it("names the project and says whether the message starts the chat", () => {
+    expect(
+      chatAckRequest({ projectName: "Acme", content: "digest this email", followUp: false }),
+    ).toBe("Project: Acme\nThe first message of a new chat:\ndigest this email");
+    expect(
+      chatAckRequest({ projectName: "Acme", content: "and the next", followUp: true }),
+    ).toContain("A follow-up in an ongoing chat:");
+  });
+});
+
 describe("intent classifier", () => {
   it("offers every intent and executor the Coordinator acts on", () => {
     expect(Object.keys(INTENT_CRITERIA)).toEqual([
@@ -211,6 +224,7 @@ describe("full text", () => {
       ADMIN_SESSION_INSTRUCTIONS,
       SIDEKICK_INSTRUCTIONS,
       CHANNEL_DIGEST_INSTRUCTIONS,
+      CHAT_ACK_INSTRUCTIONS,
       INTENT_QUESTION,
       EXECUTOR_QUESTION,
       INTENT_CRITERIA,

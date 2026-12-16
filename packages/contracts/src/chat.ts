@@ -21,8 +21,14 @@ export const StartChat = Schema.Struct({
 });
 export type StartChat = typeof StartChat.Type;
 
-/** `POST /me/chats/:ticketId/messages`: a follow-up in a chat. */
-export const SendChatMessage = Schema.Struct({ content: Schema.NonEmptyString });
+/**
+ * `POST /me/chats/:ticketId/messages`: a follow-up in a chat. `id`, when the page sends one, is
+ * the saved message's id, so the bubble it drew before the answer is the same message.
+ */
+export const SendChatMessage = Schema.Struct({
+  content: Schema.NonEmptyString,
+  id: Schema.optionalKey(Schema.String.check(Schema.isUUID())),
+});
 export type SendChatMessage = typeof SendChatMessage.Type;
 
 /** A chat and what has been said in it. */
@@ -31,3 +37,17 @@ export const ChatView = Schema.Struct({
   messages: Schema.Array(ChatMessage),
 });
 export type ChatView = typeof ChatView.Type;
+
+/**
+ * A frame of a send's `text/event-stream` answer (`POST /me/chats`, `POST .../messages`): a
+ * `chat` frame once the message is routed, with `ackId` set when an acknowledgement follows; then
+ * `delta` frames with its text; then a last `chat` frame with the acknowledgement saved.
+ */
+export const ChatSendFrame = Schema.Struct({
+  chat: ChatView,
+  ackId: Schema.NullOr(Schema.String),
+});
+export type ChatSendFrame = typeof ChatSendFrame.Type;
+
+export const ChatAckDelta = Schema.Struct({ text: Schema.String });
+export type ChatAckDelta = typeof ChatAckDelta.Type;

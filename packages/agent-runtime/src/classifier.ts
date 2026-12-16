@@ -4,5 +4,6 @@
 export * from "./intent-classifier.ts";
 export * from "./models.ts";
 export * from "./channel-digester.ts";
+export * from "./chat-acknowledger.ts";
 export * from "./email-classifier.ts";
 export * from "./wiki-maintainer.ts";

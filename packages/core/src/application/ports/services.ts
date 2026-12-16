@@ -17,7 +17,7 @@ import type {
   SandboxWorkerType,
   WorkerType,
 } from "@project-os/contracts";
-import { Context, Data, type Effect } from "effect";
+import { Context, Data, type Effect, type Stream } from "effect";
 import type { KbEdit, KbPage, SkillCandidate, SkillFile } from "@project-os/contracts";
 import type { SkillFetchFailed } from "../../domain/skill/index.ts";
 
@@ -257,6 +257,28 @@ export class AgentRuntime extends Context.Service<
     }) => Effect.Effect<string, AgentRuntimeError>;
   }
 >()("@project-os/core/AgentRuntime") {}
+
+/** The chat acknowledgement's model call failed (provider, auth, or a cut-off answer). */
+export class ChatAckError extends Data.TaggedError("ChatAckError")<{
+  readonly message: string;
+}> {}
+
+/**
+ * Writes the Coordinator's short acknowledgement of a private chat message, as text chunks while
+ * the model writes them. It says the work is in hand; it never answers the request itself.
+ */
+export class ChatAcknowledger extends Context.Service<
+  ChatAcknowledger,
+  {
+    readonly stream: (input: {
+      readonly projectName: string;
+      /** What the member just said. */
+      readonly content: string;
+      /** True for a message in a chat that already had one, false for the first. */
+      readonly followUp: boolean;
+    }) => Stream.Stream<string, ChatAckError>;
+  }
+>()("@project-os/core/ChatAcknowledger") {}
 
 /** The Channel Digest's model call failed (provider, auth, or an answer it couldn't read). */
 export class ChannelDigestError extends Data.TaggedError("ChannelDigestError")<{

@@ -1,4 +1,5 @@
 export * from "./channel-digest.ts";
+export * from "./chat-ack.ts";
 export * from "./coordinator.ts";
 export * from "./intent-classifier.ts";
 export * from "./sidekick.ts";
