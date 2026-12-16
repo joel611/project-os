@@ -1,5 +1,7 @@
 import {
   ActivityFeed,
+  ChatAckDelta,
+  ChatSendFrame,
   ChatView,
   type AssignSharedAccount,
   AuditPage,
@@ -40,6 +42,7 @@ import {
 } from "@project-os/contracts";
 import { Schema } from "effect";
 import type { SourceInput } from "@/model";
+import { readSse } from "./chat/sse.ts";
 import { session, sessionExpired } from "./session.ts";
 
 const ChatList = Schema.Struct({ chats: Schema.Array(Ticket) });
@@ -159,6 +162,14 @@ export const describeError = (error: Error): string => {
  * Where the API lives. A build with `VITE_COORDINATOR_URL` calls the Coordinator directly
  * (it must allow this origin with CORS). Without it, `/api`, which the Vite dev server proxies.
  */
+/** What a chat send's streamed answer calls back with (see `ChatSendFrame`). */
+export interface ChatSendHandlers {
+  /** The chat once routed, then again once the acknowledgement is saved (`ackId` null). */
+  readonly chat: (frame: ChatSendFrame) => void;
+  /** The next piece of the acknowledgement. */
+  readonly delta: (text: string) => void;
+}
+
 export const apiBase = (coordinatorUrl: string | undefined): string =>
   coordinatorUrl ? coordinatorUrl.replace(/\/+$/, "") : "/api";
 
@@ -197,6 +208,27 @@ export const makeApi = (
     return Schema.decodeUnknownSync(schema)(body);
   };
   const get = <S extends Schema.Decoder<unknown>>(path: string, schema: S) => send(path, schema);
+
+  /** POSTs a chat send and reads its answer as server-sent events, to the end. */
+  const sendChat = async (path: string, json: unknown, on: ChatSendHandlers) => {
+    const token = auth.token();
+    const res = await fetchFn(`${base}${path}`, {
+      method: "POST",
+      body: JSON.stringify(json),
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+    });
+    if (res.status === 401) auth.expired();
+    if (!res.ok) throw new ApiError(res.status, errorCode(await res.json().catch(() => null), res));
+    await readSse(res, (frame) => {
+      if (frame.event === "chat") on.chat(Schema.decodeUnknownSync(ChatSendFrame)(frame.data));
+      if (frame.event === "delta")
+        on.delta(Schema.decodeUnknownSync(ChatAckDelta)(frame.data).text);
+    });
+  };
   const id = encodeURIComponent;
 
   return {
@@ -205,10 +237,14 @@ export const makeApi = (
     chatProjects: () => get("/me/projects", ChatProjects),
     myChats: () => get("/me/chats", ChatList),
     myChat: (ticketId: string) => get(`/me/chats/${id(ticketId)}`, ChatView),
-    startChat: (projectId: string, content: string) =>
-      send("/me/chats", ChatView, { method: "POST", json: { projectId, content } }),
-    sendChatMessage: (ticketId: string, content: string) =>
-      send(`/me/chats/${id(ticketId)}/messages`, ChatView, { method: "POST", json: { content } }),
+    startChat: (projectId: string, content: string, on: ChatSendHandlers) =>
+      sendChat("/me/chats", { projectId, content }, on),
+    /** `message.id` is the page's own id for it, kept by the Coordinator. */
+    sendChatMessage: (
+      ticketId: string,
+      message: { readonly id: string; readonly content: string },
+      on: ChatSendHandlers,
+    ) => sendChat(`/me/chats/${id(ticketId)}/messages`, message, on),
     /** The chat's server-sent events, as a raw response to read (`EventSource` can't send a token). */
     openChatStream: (ticketId: string, signal: AbortSignal) => {
       const token = auth.token();

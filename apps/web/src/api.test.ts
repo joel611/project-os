@@ -2,6 +2,29 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { ApiError, apiBase, describeError, makeApi } from "./api.ts";
 
 const T = "2026-11-05T00:00:00.000Z";
+
+/** A chat's ticket, as the Coordinator answers it. */
+const chatTicket = {
+  id: "t1",
+  projectId: "p1",
+  status: "open",
+  title: "plan",
+  intent: null,
+  inputSummary: "plan",
+  priority: null,
+  workerType: null,
+  workerId: null,
+  taskTypeId: null,
+  requester: null,
+  result: null,
+  error: null,
+  createdAt: T,
+  assignedAt: null,
+  startedAt: null,
+  lastActivityAt: T,
+  completedAt: null,
+  updatedAt: T,
+};
 const project = {
   id: "p1",
   orgId: "o1",
@@ -55,28 +78,8 @@ describe("makeApi", () => {
     expect(mine.calls).toEqual(["/api/me/tickets"]);
   });
 
-  it("starts and reads private chats, and opens a chat's event stream with the token", async () => {
-    const ticket = {
-      id: "t1",
-      projectId: "p1",
-      status: "open",
-      title: "plan",
-      intent: null,
-      inputSummary: "plan",
-      priority: null,
-      workerType: null,
-      workerId: null,
-      taskTypeId: null,
-      requester: null,
-      result: null,
-      error: null,
-      createdAt: T,
-      assignedAt: null,
-      startedAt: null,
-      lastActivityAt: T,
-      completedAt: null,
-      updatedAt: T,
-    };
+  it("reads private chats, and opens a chat's event stream with the token", async () => {
+    const ticket = chatTicket;
     const view = { ticket, messages: [] };
     const calls: Array<[string, RequestInit | undefined]> = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
@@ -96,23 +99,75 @@ describe("makeApi", () => {
     const api = makeApi(fetchFn, "/api", { token: () => "tok", expired: () => {} });
     expect(await api.chatProjects()).toEqual({ projects: [{ id: "p1", name: "Acme" }] });
     expect((await api.myChats()).chats).toHaveLength(1);
-    expect(await api.startChat("p1", "plan")).toEqual(view);
     expect(await api.myChat("t 1")).toEqual(view);
-    expect(await api.sendChatMessage("t1", "more")).toEqual(view);
     const controller = new AbortController();
     await api.openChatStream("t 1", controller.signal);
     expect(calls.map(([url]) => url)).toEqual([
       "/api/me/projects",
       "/api/me/chats",
-      "/api/me/chats",
       "/api/me/chats/t%201",
-      "/api/me/chats/t1/messages",
       "/api/me/chats/t%201/stream",
     ]);
     expect(calls.at(-1)![1]).toMatchObject({ headers: { authorization: "Bearer tok" } });
     const anonymous = makeApi(fetchFn, "/api", { token: () => null, expired: () => {} });
     await anonymous.openChatStream("t1", controller.signal);
     expect(calls.at(-1)![1]).toMatchObject({ headers: {} });
+  });
+
+  it("reads a chat send's answer as it streams", async () => {
+    const view = { ticket: chatTicket, messages: [] };
+    const sse = [
+      `event: chat\ndata: ${JSON.stringify({ chat: view, ackId: "a1" })}\n\n`,
+      `event: delta\ndata: {"text":"On "}\n\n`,
+      `event: delta\ndata: {"text":"it."}\n\n`,
+      `event: chat\ndata: ${JSON.stringify({ chat: view, ackId: null })}\n\n`,
+    ].join("");
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return new Response(sse);
+    }) as typeof fetch;
+    const seen: unknown[] = [];
+    const on = {
+      chat: (f: { ackId: string | null }) => seen.push(f.ackId),
+      delta: (t: string) => seen.push(t),
+    };
+    const api = makeApi(fetchFn, "/api", { token: () => "tok", expired: () => {} });
+    await api.startChat("p1", "plan", on);
+    await api.sendChatMessage("t 1", { id: "m1", content: "more" }, on);
+    expect(seen).toEqual(["a1", "On ", "it.", null, "a1", "On ", "it.", null]);
+    expect(calls.map(([url, init]) => [url, init?.body])).toEqual([
+      ["/api/me/chats", JSON.stringify({ projectId: "p1", content: "plan" })],
+      ["/api/me/chats/t%201/messages", JSON.stringify({ id: "m1", content: "more" })],
+    ]);
+    expect(calls[0]![1]).toMatchObject({
+      method: "POST",
+      headers: { accept: "text/event-stream", authorization: "Bearer tok" },
+    });
+    const anonymous = makeApi(fetchFn, "/api", { token: () => null, expired: () => {} });
+    await anonymous.startChat("p1", "plan", on);
+    expect(calls.at(-1)![1]!.headers).not.toHaveProperty("authorization");
+  });
+
+  it("fails a chat send the Coordinator refuses, and ends the session on a 401", async () => {
+    let expired = 0;
+    const answering = (status: number, body: string) =>
+      makeApi((async () => new Response(body, { status })) as unknown as typeof fetch, "/api", {
+        token: () => "tok",
+        expired: () => void expired++,
+      });
+    const on = { chat: () => {}, delta: () => {} };
+    await expect(
+      answering(404, JSON.stringify({ error: "TicketNotFound" })).sendChatMessage(
+        "t1",
+        { id: "m1", content: "x" },
+        on,
+      ),
+    ).rejects.toMatchObject({ status: 404, code: "TicketNotFound" });
+    await expect(answering(401, "not json").startChat("p1", "x", on)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(expired).toBe(1);
   });
 
   it("reads and changes the signed-in person's mailbox", async () => {

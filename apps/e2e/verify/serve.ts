@@ -10,18 +10,21 @@
 // default Discord channel `verify-chan` exist.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { issueWorkerRegistration, redeemWorkerRegistration } from "@project-os/core";
+import {
+  ChatAcknowledger,
+  issueWorkerRegistration,
+  redeemWorkerRegistration,
+} from "@project-os/core";
 import { DrizzleBun, ensureOrg, LocalLive } from "@project-os/infra-local";
 import {
   AgentRuntimeEcho,
-  makeChatAcknowledgerFake,
   classifierReturning,
   makeChannelDigesterRecording,
   makeWikiMaintainerRecording,
   makeEmailClassifierFake,
   makeSidekickRecording,
 } from "@project-os/testing";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { createReplyApp } from "../../../packages/channel-discord/src/reply.ts";
 import { assembleCoordinator } from "../../coordinator/src/assembly.ts";
 import { browse } from "../src/browse.ts";
@@ -93,7 +96,16 @@ const coordinator = assembleCoordinator({
     Layer.mergeAll(
       classifierReturning("new_request"),
       AgentRuntimeEcho,
-      makeChatAcknowledgerFake().layer,
+      // Paced like a model: a second before the first word, then a word every 150ms.
+      Layer.succeed(ChatAcknowledger, {
+        stream: ({ content }) =>
+          Stream.concat(
+            Stream.fromEffectDrain(Effect.sleep("1 second")),
+            Stream.fromIterable(`On it: ${content}`.split(/(?<= )/)).pipe(
+              Stream.mapEffect((word) => Effect.as(Effect.sleep("150 millis"), word)),
+            ),
+          ),
+      }),
       makeSidekickRecording().layer,
       makeChannelDigesterRecording().layer,
       makeWikiMaintainerRecording().layer,
