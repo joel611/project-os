@@ -18,7 +18,9 @@ import {
   ROLE_GRANTS,
   type Role,
   SetMemberRole,
+  type ChatSendChunk,
   type ChatView,
+  UI_MESSAGE_STREAM_HEADERS,
   SendChatMessage,
   SetMyEmailEnabled,
   StartChat,
@@ -178,33 +180,41 @@ const wantsEventStream = (request: Request) =>
 type Ack = { readonly id: string; readonly text: Stream.Stream<string> };
 
 /**
- * A send's answer as a `text/event-stream`: the routed chat with the acknowledgement's id, its
- * text as `delta` frames, then the chat again with the acknowledgement saved (see `ChatSendFrame`).
+ * A send's answer as an AI SDK UI message stream (see `ChatSendChunk`): the routed chat, then the
+ * acknowledgement as `start` / `text-*` chunks under its message id and the chat with it saved,
+ * then `finish` and `[DONE]`.
  */
 const chatSendStream = (
   status: number,
-  chat: unknown,
+  chat: ChatView,
   ack: Ack | undefined,
-  final: () => Promise<unknown>,
+  final: () => Promise<ChatView>,
 ): Response =>
   new Response(
     new ReadableStream<Uint8Array>({
       async start(controller) {
+        const write = (chunk: ChatSendChunk) =>
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
         try {
-          controller.enqueue(sseFrame("chat", { chat, ackId: ack?.id ?? null }));
+          write({ type: "data-chat", data: chat });
           if (ack) {
-            for await (const text of Stream.toAsyncIterable(ack.text)) {
-              controller.enqueue(sseFrame("delta", { text }));
+            write({ type: "start", messageId: ack.id });
+            write({ type: "text-start", id: ack.id });
+            for await (const delta of Stream.toAsyncIterable(ack.text)) {
+              write({ type: "text-delta", id: ack.id, delta });
             }
-            controller.enqueue(sseFrame("chat", { chat: await final(), ackId: null }));
+            write({ type: "text-end", id: ack.id });
+            write({ type: "data-chat", data: await final() });
           }
+          write({ type: "finish" });
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();
         } catch {
           // The page went away mid-answer: the acknowledgement is left unsaved.
         }
       },
     }),
-    { status, headers: SSE_HEADERS },
+    { status, headers: UI_MESSAGE_STREAM_HEADERS },
   );
 
 /**
@@ -376,7 +386,7 @@ export const httpRoutes = ({
     if (routed.status >= 300) return routed.body;
     const chat = routed.body as ChatView;
     const ack = await run(chatAck(chat));
-    const final = () => run(Effect.orDie(getMyChat(chat.ticket.id, person)));
+    const final = (): Promise<ChatView> => run(Effect.orDie(getMyChat(chat.ticket.id, person)));
     if (wantsEventStream(request)) return chatSendStream(routed.status, chat, ack, final);
     if (!ack) return chat;
     await run(Stream.runDrain(ack.text));

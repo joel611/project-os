@@ -1,6 +1,13 @@
 import { Database } from "bun:sqlite";
 import { IntentClassifier } from "@project-os/core";
 import { makeChatAcknowledgerFake } from "@project-os/testing";
+import {
+  parseJsonEventStream,
+  readUIMessageStream,
+  type UIMessage,
+  type UIMessageChunk,
+  uiMessageChunkSchema,
+} from "ai";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { forwardCommand } from "../../../packages/channel-discord/src/commands.ts";
@@ -127,9 +134,9 @@ const readStream = async (token: string, path: string, until: (frames: string[])
   return frames();
 };
 
-/** Sends with `accept: text/event-stream` and reads the answer to its end, as parsed frames. */
-const sendStreaming = async (token: string, path: string, body: unknown) => {
-  const res = await fetch(`${stack.url}${path}`, {
+/** POSTs a chat send asking for the streamed answer. */
+const postStreaming = (token: string, path: string, body: unknown) =>
+  fetch(`${stack.url}${path}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
@@ -138,21 +145,23 @@ const sendStreaming = async (token: string, path: string, body: unknown) => {
     },
     body: JSON.stringify(body),
   });
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const frames = (await res.text())
+
+/** Sends asking for the streamed answer and reads it to its end, as its parsed chunks. */
+const sendStreaming = async (token: string, path: string, body: unknown) => {
+  const res = await postStreaming(token, path, body);
+  expect(res.headers.get("x-vercel-ai-ui-message-stream")).toBe("v1");
+  const lines = (await res.text())
     .split("\n\n")
-    .filter((f) => f.startsWith("event: "))
-    .map((f) => {
-      const [event, data] = f.split("\n");
-      return { event: event!.slice("event: ".length), data: JSON.parse(data!.slice(6)) as any };
-    });
-  return { status: res.status, frames };
+    .filter((f) => f !== "")
+    .map((f) => f.slice("data: ".length));
+  expect(lines.at(-1)).toBe("[DONE]");
+  return { status: res.status, chunks: lines.slice(0, -1).map((l) => JSON.parse(l) as any) };
 };
 
-const deltas = (frames: ReadonlyArray<{ event: string; data: any }>) =>
-  frames
-    .filter((f) => f.event === "delta")
-    .map((f) => f.data.text)
+const deltas = (chunks: ReadonlyArray<{ type: string; delta?: string }>) =>
+  chunks
+    .filter((c) => c.type === "text-delta")
+    .map((c) => c.delta)
     .join("");
 
 describe("a send's streamed answer", () => {
@@ -163,31 +172,33 @@ describe("a send's streamed answer", () => {
       content: "digest this email",
     });
     expect(started.status).toBe(201);
-    const [routed, ...rest] = started.frames;
-    expect(routed!.event).toBe("chat");
-    expect(routed!.data.chat.messages.map((m: any) => m.role)).toEqual(["member"]);
-    const ackId = routed!.data.ackId as string;
-    expect(ackId).toBeTypeOf("string");
+    const [routed, ...rest] = started.chunks;
+    expect(routed.type).toBe("data-chat");
+    expect(routed.data.messages.map((m: any) => m.role)).toEqual(["member"]);
+    const ackId = rest[0].messageId as string;
+    expect(rest.slice(0, 2)).toEqual([
+      { type: "start", messageId: ackId },
+      { type: "text-start", id: ackId },
+    ]);
+    expect(rest.filter((c) => c.type === "text-delta").every((c) => c.id === ackId)).toBe(true);
     expect(deltas(rest)).toBe("On it: digest this email");
-    expect(rest.filter((f) => f.event === "delta").length).toBeGreaterThan(1);
-    const last = rest.at(-1)!;
-    expect(last.event).toBe("chat");
-    expect(last.data.ackId).toBeNull();
-    expect(last.data.chat.messages.at(-1)).toMatchObject({
+    expect(rest.filter((c) => c.type === "text-delta").length).toBeGreaterThan(1);
+    expect(rest.slice(-3).map((c) => c.type)).toEqual(["text-end", "data-chat", "finish"]);
+    expect(rest.at(-2).data.messages.at(-1)).toMatchObject({
       id: ackId,
       role: "coordinator",
       content: "On it: digest this email",
     });
 
     // A follow-up keeps the page's own id for the member's message.
-    const ticketId = routed!.data.chat.ticket.id as string;
+    const ticketId = routed.data.ticket.id as string;
     const id = crypto.randomUUID();
     const followed = await sendStreaming(op, `/me/chats/${ticketId}/messages`, {
       content: "and the attachment",
       id,
     });
-    expect(followed.frames[0]!.data.chat.messages.at(-1)).toMatchObject({ id, role: "member" });
-    expect(deltas(followed.frames)).toBe("On it: and the attachment");
+    expect(followed.chunks[0].data.messages.at(-1)).toMatchObject({ id, role: "member" });
+    expect(deltas(followed.chunks)).toBe("On it: and the attachment");
 
     const chat = await call(op, "GET", `/me/chats/${ticketId}`);
     expect(chat.body.messages.map((m: any) => [m.role, m.content])).toEqual([
@@ -198,18 +209,37 @@ describe("a send's streamed answer", () => {
     ]);
   });
 
+  it("reads as an AI SDK UI message stream", async () => {
+    const res = await postStreaming(stack.operatorToken, "/me/chats", {
+      projectId,
+      content: "summarise the thread",
+    });
+    const parsed = parseJsonEventStream({ stream: res.body!, schema: uiMessageChunkSchema() });
+    const stream = parsed.pipeThrough(
+      new TransformStream<{ success: boolean; value?: unknown; error?: unknown }, UIMessageChunk>({
+        transform(result, controller) {
+          if (!result.success) throw result.error;
+          controller.enqueue(result.value as UIMessageChunk);
+        },
+      }),
+    );
+    let message: UIMessage | undefined;
+    for await (const m of readUIMessageStream({ stream, terminateOnError: true })) message = m;
+    expect(message!.role).toBe("assistant");
+    expect(message!.parts).toContainEqual(
+      expect.objectContaining({ type: "text", text: "On it: summarise the thread", state: "done" }),
+    );
+    expect(message!.parts.filter((p) => p.type === "data-chat")).not.toHaveLength(0);
+  });
+
   it("sends no acknowledgement when the send already answered", async () => {
     const op = stack.operatorToken;
-    const { frames } = await sendStreaming(op, "/me/chats", {
+    const { chunks } = await sendStreaming(op, "/me/chats", {
       projectId,
       content: "remember we deploy on Fridays",
     });
-    expect(frames.map((f) => f.event)).toEqual(["chat"]);
-    expect(frames[0]!.data.ackId).toBeNull();
-    expect(frames[0]!.data.chat.messages.map((m: any) => m.role)).toEqual([
-      "member",
-      "coordinator",
-    ]);
+    expect(chunks.map((c) => c.type)).toEqual(["data-chat", "finish"]);
+    expect(chunks[0].data.messages.map((m: any) => m.role)).toEqual(["member", "coordinator"]);
   });
 
   it("refuses a message id that is not a UUID", async () => {
@@ -232,11 +262,19 @@ describe("a send's streamed answer", () => {
     projectId = await stack.linkChannel(CHANNEL);
     const op = stack.operatorToken;
 
-    const { status, frames } = await sendStreaming(op, "/me/chats", { projectId, content: "go" });
+    const { status, chunks } = await sendStreaming(op, "/me/chats", { projectId, content: "go" });
     expect(status).toBe(201);
-    expect(frames.map((f) => f.event)).toEqual(["chat", "delta", "chat"]);
-    const ticketId = frames[0]!.data.chat.ticket.id as string;
-    expect(frames.at(-1)!.data.chat.messages.map((m: any) => m.role)).toEqual(["member"]);
+    expect(chunks.map((c) => c.type)).toEqual([
+      "data-chat",
+      "start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "data-chat",
+      "finish",
+    ]);
+    const ticketId = chunks[0].data.ticket.id as string;
+    expect(chunks.at(-2).data.messages.map((m: any) => m.role)).toEqual(["member"]);
 
     const json = await call(op, "POST", `/me/chats/${ticketId}/messages`, { content: "again" });
     expect(json.status).toBe(200);

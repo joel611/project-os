@@ -39,15 +39,27 @@ export const ChatView = Schema.Struct({
 export type ChatView = typeof ChatView.Type;
 
 /**
- * A frame of a send's `text/event-stream` answer (`POST /me/chats`, `POST .../messages`): a
- * `chat` frame once the message is routed, with `ackId` set when an acknowledgement follows; then
- * `delta` frames with its text; then a last `chat` frame with the acknowledgement saved.
+ * A chunk of a send's streamed answer (`POST /me/chats`, `POST .../messages` with
+ * `accept: text/event-stream`), in the AI SDK UI message stream protocol: SSE `data:` lines of
+ * these, ended by `data: [DONE]`. A `data-chat` part carries the routed chat; when an
+ * acknowledgement follows, `start` … `text-delta` … `text-end` write it under its message id, and
+ * a second `data-chat` carries the chat with it saved. `finish` closes the answer.
  */
-export const ChatSendFrame = Schema.Struct({
-  chat: ChatView,
-  ackId: Schema.NullOr(Schema.String),
-});
-export type ChatSendFrame = typeof ChatSendFrame.Type;
+export const ChatSendChunk = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("data-chat"), data: ChatView }),
+  Schema.Struct({ type: Schema.Literal("start"), messageId: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("text-start"), id: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("text-delta"), id: Schema.String, delta: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("text-end"), id: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("finish") }),
+]);
+export type ChatSendChunk = typeof ChatSendChunk.Type;
 
-export const ChatAckDelta = Schema.Struct({ text: Schema.String });
-export type ChatAckDelta = typeof ChatAckDelta.Type;
+/** The headers of a streamed send answer: the AI SDK's for a UI message stream. */
+export const UI_MESSAGE_STREAM_HEADERS = {
+  "content-type": "text/event-stream",
+  "cache-control": "no-cache",
+  connection: "keep-alive",
+  "x-vercel-ai-ui-message-stream": "v1",
+  "x-accel-buffering": "no",
+} as const;
