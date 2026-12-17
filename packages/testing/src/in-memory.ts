@@ -3,6 +3,8 @@ import {
   ChannelCreateFailed,
   ChannelRenameFailed,
   ChannelDigester,
+  ChatAckError,
+  ChatAcknowledger,
   KbMaintainerError,
   type KbMaintainerContext,
   type KbProposal,
@@ -84,7 +86,7 @@ import {
   type ReactInstruction,
   type ReplyInstruction,
 } from "@project-os/contracts";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 
 const byKey = <A>(items: Iterable<A>, key: (a: A) => string): A[] =>
   [...items].sort((a, b) => key(a).localeCompare(key(b)));
@@ -756,6 +758,30 @@ export const IntentClassifierFake = (intent = "general") =>
   Layer.succeed(IntentClassifier, {
     classify: () => Effect.succeed({ intent, confidence: 1 }),
   });
+
+export type ChatAckCall = Parameters<typeof ChatAcknowledger.Service.stream>[0];
+
+/**
+ * Acknowledges with `On it: <message>`, a word per chunk, recording each request. With `fail`,
+ * the model errors after the first word.
+ */
+export const makeChatAcknowledgerFake = (options?: { readonly fail?: string }) => {
+  const calls: ChatAckCall[] = [];
+  const layer = Layer.succeed(ChatAcknowledger, {
+    stream: (input) =>
+      Stream.suspend(() => {
+        calls.push(input);
+        const words = `On it: ${input.content}`.split(/(?<= )/);
+        return options?.fail === undefined
+          ? Stream.fromIterable(words)
+          : Stream.concat(
+              Stream.make(words[0]!),
+              Stream.fail(new ChatAckError({ message: options.fail })),
+            );
+      }),
+  });
+  return { layer, calls };
+};
 
 export const AgentRuntimeEcho = Layer.succeed(AgentRuntime, {
   respond: ({ prompt }) => Effect.succeed(prompt),

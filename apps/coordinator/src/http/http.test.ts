@@ -15,6 +15,7 @@ import { LocalLive, openLocalDb } from "@project-os/infra-local";
 import {
   classifierReturning,
   makeChannelDigesterRecording,
+  makeChatAcknowledgerFake,
   makeTestLayer,
 } from "@project-os/testing";
 import { Effect, Layer, ManagedRuntime } from "effect";
@@ -779,6 +780,7 @@ describe("with the infra-local Layer (SQLite)", () => {
         Layer.mergeAll(
           LocalLive({ dbPath, adapterUrls: {}, workerLauncher }),
           classifier,
+          makeChatAcknowledgerFake().layer,
           makeChannelDigesterRecording().layer,
         ),
       );

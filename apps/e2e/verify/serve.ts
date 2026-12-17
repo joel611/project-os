@@ -14,6 +14,7 @@ import { issueWorkerRegistration, redeemWorkerRegistration } from "@project-os/c
 import { DrizzleBun, ensureOrg, LocalLive } from "@project-os/infra-local";
 import {
   AgentRuntimeEcho,
+  makeChatAcknowledgerFake,
   classifierReturning,
   makeChannelDigesterRecording,
   makeWikiMaintainerRecording,
@@ -92,6 +93,7 @@ const coordinator = assembleCoordinator({
     Layer.mergeAll(
       classifierReturning("new_request"),
       AgentRuntimeEcho,
+      makeChatAcknowledgerFake().layer,
       makeSidekickRecording().layer,
       makeChannelDigesterRecording().layer,
       makeWikiMaintainerRecording().layer,

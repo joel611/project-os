@@ -1,5 +1,11 @@
-import type { ChatMessage, ChatRole, InboundMessage, TicketEventType } from "@project-os/contracts";
-import { Effect } from "effect";
+import type {
+  ChatMessage,
+  ChatRole,
+  ChatView,
+  InboundMessage,
+  TicketEventType,
+} from "@project-os/contracts";
+import { Effect, Stream } from "effect";
 import {
   canReopen,
   isTerminal,
@@ -10,6 +16,7 @@ import {
 import {
   AgentRuntime,
   ChannelGateway,
+  ChatAcknowledger,
   ChatMessageRepository,
   IntentClassifier,
   Clock,
@@ -40,10 +47,11 @@ const TITLE_MAX = 80;
 export const CHAT_CLOSED_MESSAGE =
   "This chat's ticket was cancelled. Start a new chat for new work.";
 
-const append = (ticketId: string, role: ChatRole, content: string) =>
+/** Saves a message; `id` is the page's own id for it, when it sent one. */
+const append = (ticketId: string, role: ChatRole, content: string, id?: string) =>
   Effect.gen(function* () {
     const chats = yield* ChatMessageRepository;
-    const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
+    id ??= yield* Effect.flatMap(IdGenerator, (g) => g.next);
     const createdAt = yield* nowIso;
     const message: ChatMessage = { id, ticketId, role, content, createdAt };
     yield* chats.append(message);
@@ -243,6 +251,51 @@ export const startChat = (input: {
   });
 
 /**
+ * The Coordinator's acknowledgement of what was just said in `chat`, when one is due: only when
+ * the send left no Coordinator line of its own (a queued, remembered or closed-chat send already
+ * has one). `text` streams the acknowledgement as the model writes it and saves it, under `id`,
+ * once complete. A model failure ends `text` early and saves nothing: the send stands without it.
+ */
+export const chatAck = (chat: ChatView) =>
+  Effect.gen(function* () {
+    const said = chat.messages.at(-1);
+    if (said?.role !== "member") return undefined;
+    const project = yield* Effect.orDie(
+      Effect.flatMap(ProjectRepository, (p) => p.get(chat.ticket.projectId)),
+    );
+    const acknowledger = yield* ChatAcknowledger;
+    const chats = yield* ChatMessageRepository;
+    const clock = yield* Clock;
+    const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
+    let content = "";
+    const save = Effect.gen(function* () {
+      if (content.trim() === "") return;
+      const createdAt = (yield* clock.now).toISOString();
+      yield* chats.append({
+        id,
+        ticketId: chat.ticket.id,
+        role: "coordinator",
+        content,
+        createdAt,
+      });
+    });
+    const text = acknowledger
+      .stream({
+        projectName: project.name,
+        content: said.content,
+        followUp: chat.messages.filter((m) => m.role === "member").length > 1,
+      })
+      .pipe(
+        Stream.tap((chunk) => Effect.sync(() => void (content += chunk))),
+        Stream.onEnd(save),
+        Stream.catchCause((cause) =>
+          Stream.fromEffectDrain(Effect.logWarning("chat acknowledgement failed", cause)),
+        ),
+      );
+    return { id, text };
+  });
+
+/**
  * A follow-up in a chat: recorded on the ticket for the next Worker. A finished, blocked or
  * stopped ticket is reopened, as a thread follow-up does in Discord.
  */
@@ -250,6 +303,8 @@ export const sendChatMessage = (input: {
   readonly person: ChatReader & { readonly name?: string | null | undefined };
   readonly ticketId: string;
   readonly content: string;
+  /** The page's id for the message, so what it drew while sending matches what was saved. */
+  readonly id?: string | undefined;
   readonly routing: ChatRouting;
 }) =>
   Effect.gen(function* () {
@@ -266,7 +321,7 @@ export const sendChatMessage = (input: {
       raw: null,
       receivedAt: at,
     };
-    yield* append(ticketId, "member", content);
+    yield* append(ticketId, "member", content, input.id);
     // The ticket is left as it is: nothing here is work for its Worker.
     if (yield* asksToRemember(content, "", input.routing)) {
       yield* append(ticketId, "coordinator", yield* rememberFromChat({ ticket, person, content }));

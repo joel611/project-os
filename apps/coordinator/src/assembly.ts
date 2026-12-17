@@ -4,6 +4,7 @@ import { channelDigestConfig, envBool, healthConfig } from "@project-os/config";
 import {
   type AgentRuntime,
   type ChannelDigester,
+  type ChatAcknowledger,
   type EmailClassifier,
   healthSweep,
   type IntentClassifier,
@@ -39,6 +40,7 @@ export type PlatformPorts = Layer.Success<ReturnType<typeof LocalLive>>;
 export type AiPorts =
   | IntentClassifier
   | ChannelDigester
+  | ChatAcknowledger
   | EmailClassifier
   | WikiMaintainer
   | AgentRuntime

@@ -18,6 +18,9 @@ import {
   ROLE_GRANTS,
   type Role,
   SetMemberRole,
+  type ChatSendChunk,
+  type ChatView,
+  UI_MESSAGE_STREAM_HEADERS,
   SendChatMessage,
   SetMyEmailEnabled,
   StartChat,
@@ -41,6 +44,7 @@ import {
   updateTaskType,
   withTaskType,
   updateSkillsInSet,
+  chatAck,
   getMyChat,
   hideChatActivity,
   hideChatConversation,
@@ -75,6 +79,7 @@ import {
   type ChatMessageRepository,
   type Person,
   type ChannelDigester,
+  type ChatAcknowledger,
   type EmailSource,
   type ChannelMessageRepository,
   type EmailRepository,
@@ -98,7 +103,7 @@ import {
   type WorkerLauncher,
   type WorkerRepository,
 } from "@project-os/core";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { Elysia } from "elysia";
 import { type Access, type Caller, roleOf } from "../access.ts";
 import {
@@ -157,18 +162,71 @@ type ChatSnapshot = {
 const encoder = new TextEncoder();
 const POLL_MS = 1000;
 
+/** One server-sent event: `event` named, `data` as JSON. */
+const sseFrame = (event: string, data: unknown) =>
+  encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+const SSE_HEADERS = {
+  "content-type": "text/event-stream",
+  "cache-control": "no-cache, no-transform",
+  connection: "keep-alive",
+};
+
+/** Whether the caller asked for a send's answer as server-sent events. */
+const wantsEventStream = (request: Request) =>
+  request.headers.get("accept")?.includes("text/event-stream") === true;
+
+/** A chat's acknowledgement, as `chatAck` gives it. */
+type Ack = { readonly id: string; readonly text: Stream.Stream<string> };
+
+/**
+ * A send's answer as an AI SDK UI message stream (see `ChatSendChunk`): the routed chat, then the
+ * acknowledgement as `start` / `text-*` chunks under its message id and the chat with it saved,
+ * then `finish` and `[DONE]`.
+ */
+const chatSendStream = (
+  status: number,
+  chat: ChatView,
+  ack: Ack | undefined,
+  final: () => Promise<ChatView>,
+): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const write = (chunk: ChatSendChunk) =>
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+        try {
+          write({ type: "data-chat", data: chat });
+          if (ack) {
+            write({ type: "start", messageId: ack.id });
+            write({ type: "text-start", id: ack.id });
+            for await (const delta of Stream.toAsyncIterable(ack.text)) {
+              write({ type: "text-delta", id: ack.id, delta });
+            }
+            write({ type: "text-end", id: ack.id });
+            write({ type: "data-chat", data: await final() });
+          }
+          write({ type: "finish" });
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        } catch {
+          // The page went away mid-answer: the acknowledgement is left unsaved.
+        }
+      },
+    }),
+    { status, headers: UI_MESSAGE_STREAM_HEADERS },
+  );
+
 /**
  * A `text/event-stream` of a chat: `snapshot` once, then a `message` per new message and a
  * `status` when the ticket's status changes. Ends when the client goes away.
  */
 const chatEventStream = (first: ChatSnapshot, read: () => Promise<ChatSnapshot>): Response => {
-  const frame = (event: string, data: unknown) =>
-    encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   let seen = new Set(first.messages.map((m) => m.id));
   let status = first.ticket.status;
   return new Response(
     new ReadableStream<Uint8Array>({
-      start: (controller) => controller.enqueue(frame("snapshot", first)),
+      start: (controller) => controller.enqueue(sseFrame("snapshot", first)),
       // Called again each time the client has taken what was queued, so a client that goes away
       // (`cancel`) stops the polling and a slow one is never flooded.
       async pull(controller) {
@@ -176,12 +234,12 @@ const chatEventStream = (first: ChatSnapshot, read: () => Promise<ChatSnapshot>)
         try {
           const now = await read();
           for (const m of now.messages) {
-            if (!seen.has(m.id)) controller.enqueue(frame("message", m));
+            if (!seen.has(m.id)) controller.enqueue(sseFrame("message", m));
           }
           seen = new Set(now.messages.map((m) => m.id));
           if (now.ticket.status !== status) {
             status = now.ticket.status;
-            controller.enqueue(frame("status", now.ticket));
+            controller.enqueue(sseFrame("status", now.ticket));
           }
           // A comment each poll keeps proxies from closing a quiet stream.
           controller.enqueue(encoder.encode(": keepalive\n\n"));
@@ -190,13 +248,7 @@ const chatEventStream = (first: ChatSnapshot, read: () => Promise<ChatSnapshot>)
         }
       },
     }),
-    {
-      headers: {
-        "content-type": "text/event-stream",
-        "cache-control": "no-cache, no-transform",
-        connection: "keep-alive",
-      },
-    },
+    { headers: SSE_HEADERS },
   );
 };
 
@@ -227,6 +279,7 @@ export type HttpEnv =
   | AssetStore
   | ChannelGateway
   | ChannelDigester
+  | ChatAcknowledger
   | ChannelMessageRepository
   | ChatMessageRepository
   | Clock
@@ -315,6 +368,29 @@ export const httpRoutes = ({
       name: caller.name,
     };
     return { ...person, userId: caller.userId };
+  };
+
+  /**
+   * Answers a chat send: the chat as JSON, or as server-sent events when the caller asks for them
+   * (`chatSendStream`). The Coordinator's acknowledgement is written and saved either way; only
+   * how it reaches the caller differs.
+   */
+  const answerSend = async (
+    request: Request,
+    set: { status?: number | string },
+    person: ChatReader,
+    sent: Effect.Effect<HttpResult, never, HttpEnv>,
+  ) => {
+    const routed = await run(sent);
+    set.status = routed.status;
+    if (routed.status >= 300) return routed.body;
+    const chat = routed.body as ChatView;
+    const ack = await run(chatAck(chat));
+    const final = (): Promise<ChatView> => run(Effect.orDie(getMyChat(chat.ticket.id, person)));
+    if (wantsEventStream(request)) return chatSendStream(routed.status, chat, ack, final);
+    if (!ack) return chat;
+    await run(Stream.runDrain(ack.text));
+    return final();
   };
 
   /**
@@ -411,7 +487,12 @@ export const httpRoutes = ({
           set.status = 400;
           return { error: "projectId and content are required" };
         }
-        return reply(set, toResult(startChat({ person, ...parsed, routing: inbound }), 201));
+        return answerSend(
+          request,
+          set,
+          person,
+          toResult(startChat({ person, ...parsed, routing: inbound }), 201),
+        );
       })
       .get("/me/chats/:ticketId", async ({ request, params, set }) => {
         const person = await viewerOf(request);
@@ -424,8 +505,10 @@ export const httpRoutes = ({
           set.status = 400;
           return { error: "content is required" };
         }
-        return reply(
+        return answerSend(
+          request,
           set,
+          person,
           toResult(
             sendChatMessage({ person, ticketId: params.ticketId, ...parsed, routing: inbound }),
           ),

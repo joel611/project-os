@@ -2,6 +2,7 @@ import type { ConnectionProvider } from "@project-os/contracts";
 import {
   Clock,
   type Executor,
+  type ChatAcknowledger,
   IntentClassifier,
   LaunchFailed,
   type SandboxPoolEntry,
@@ -11,6 +12,7 @@ import { Effect, Layer } from "effect";
 import { EmailRepositoryInMemory, makeEmailClassifierFake, makeEmailSourceFake } from "./email.ts";
 import {
   AgentRuntimeEcho,
+  makeChatAcknowledgerFake,
   ChannelMessageRepositoryInMemory,
   ChatMessageRepositoryInMemory,
   IdGeneratorSequential,
@@ -52,6 +54,8 @@ export const makeTestLayer = (options?: {
   readonly now?: Date;
   /** Replace the default classifier (always `general` @ 1.0). */
   readonly classifier?: Layer.Layer<IntentClassifier>;
+  /** Replace the default chat acknowledger (`On it: <message>`, a word per chunk). */
+  readonly acknowledger?: { readonly layer: Layer.Layer<ChatAcknowledger> };
   /** Make `ChannelGateway.createChannel` fail with this message. */
   readonly failChannelCreate?: string;
   /** Make `ChannelGateway.renameChannel` fail with this message. */
@@ -132,6 +136,7 @@ export const makeTestLayer = (options?: {
     SchedulerNoop,
     options?.classifier ?? IntentClassifierFake(),
     AgentRuntimeEcho,
+    (options?.acknowledger ?? makeChatAcknowledgerFake()).layer,
     Layer.succeed(WorkerLauncher, {
       pool: Effect.succeed(options?.sandboxPool ?? []),
       launch: (input) =>
