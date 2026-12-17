@@ -1,5 +1,6 @@
 import {
   ActivityFeed,
+  ChatSendChunk,
   ChatView,
   type AssignSharedAccount,
   AuditPage,
@@ -40,6 +41,7 @@ import {
 } from "@project-os/contracts";
 import { Schema } from "effect";
 import type { SourceInput } from "@/model";
+import { readSse } from "./chat/sse.ts";
 import { session, sessionExpired } from "./session.ts";
 
 const ChatList = Schema.Struct({ chats: Schema.Array(Ticket) });
@@ -155,6 +157,11 @@ export const describeError = (error: Error): string => {
   return `Coordinator returned ${error.status} (${error.code}).`;
 };
 
+/** Called with each chunk of a chat send's streamed answer, in order (see `ChatSendChunk`). */
+export type OnChatChunk = (chunk: ChatSendChunk) => void;
+
+const decodeChunk = Schema.decodeUnknownOption(ChatSendChunk);
+
 /**
  * Where the API lives. A build with `VITE_COORDINATOR_URL` calls the Coordinator directly
  * (it must allow this origin with CORS). Without it, `/api`, which the Vite dev server proxies.
@@ -197,6 +204,29 @@ export const makeApi = (
     return Schema.decodeUnknownSync(schema)(body);
   };
   const get = <S extends Schema.Decoder<unknown>>(path: string, schema: S) => send(path, schema);
+
+  /**
+   * POSTs a chat send and reads its answer, an AI SDK UI message stream, to the end. Chunk
+   * types this page doesn't use are skipped.
+   */
+  const sendChat = async (path: string, json: unknown, on: OnChatChunk) => {
+    const token = auth.token();
+    const res = await fetchFn(`${base}${path}`, {
+      method: "POST",
+      body: JSON.stringify(json),
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+    });
+    if (res.status === 401) auth.expired();
+    if (!res.ok) throw new ApiError(res.status, errorCode(await res.json().catch(() => null), res));
+    await readSse(res, (frame) => {
+      const chunk = decodeChunk(frame.data);
+      if (chunk._tag === "Some") on(chunk.value);
+    });
+  };
   const id = encodeURIComponent;
 
   return {
@@ -205,10 +235,14 @@ export const makeApi = (
     chatProjects: () => get("/me/projects", ChatProjects),
     myChats: () => get("/me/chats", ChatList),
     myChat: (ticketId: string) => get(`/me/chats/${id(ticketId)}`, ChatView),
-    startChat: (projectId: string, content: string) =>
-      send("/me/chats", ChatView, { method: "POST", json: { projectId, content } }),
-    sendChatMessage: (ticketId: string, content: string) =>
-      send(`/me/chats/${id(ticketId)}/messages`, ChatView, { method: "POST", json: { content } }),
+    startChat: (projectId: string, content: string, on: OnChatChunk) =>
+      sendChat("/me/chats", { projectId, content }, on),
+    /** `message.id` is the page's own id for it, kept by the Coordinator. */
+    sendChatMessage: (
+      ticketId: string,
+      message: { readonly id: string; readonly content: string },
+      on: OnChatChunk,
+    ) => sendChat(`/me/chats/${id(ticketId)}/messages`, message, on),
     /** The chat's server-sent events, as a raw response to read (`EventSource` can't send a token). */
     openChatStream: (ticketId: string, signal: AbortSignal) => {
       const token = auth.token();

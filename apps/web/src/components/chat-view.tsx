@@ -1,11 +1,12 @@
 import { Renderer } from "@openuidev/react-lang";
-import type { ChatMessage, ChatView as ChatViewData } from "@project-os/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ChatMessage, ChatSendChunk, ChatView as ChatViewData } from "@project-os/contracts";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SendHorizonal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api";
 import { chatLibrary, isOpenUi } from "@/chat/library";
+import { type Draft, nextDraft, shownDraft, THINKING, withMessage } from "@/chat/send";
 import { followSse } from "@/chat/sse";
 import { Empty, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -66,9 +67,54 @@ const Composer = ({
   );
 };
 
+const draftKey = (ticketId: string) => ["chat-draft", ticketId];
+
+/** The acknowledgement being written in a chat, kept in the cache: its send may outlive the page. */
+const useDraft = (ticketId: string) =>
+  useQuery<Draft | null>({ queryKey: draftKey(ticketId), queryFn: () => null, enabled: false })
+    .data;
+
+/**
+ * Writes a send's streamed answer into the cache, chunk by chunk: the chat at each `data-chat`,
+ * and the acknowledgement as it is written. Until the first `data-chat` the chat's ticket is
+ * unknown; `onRouted` runs then, once.
+ */
+const sendWriter = (queryClient: QueryClient, onRouted?: (ticketId: string) => void) => {
+  let ticketId: string | undefined;
+  let finished = false;
+  return {
+    ticketId: () => ticketId,
+    /** The answer reached `finish`: the chat as saved, with nothing left to come. */
+    finished: () => finished,
+    chunk: (chunk: ChatSendChunk) => {
+      if (chunk.type === "data-chat") {
+        const first = ticketId === undefined;
+        ticketId = chunk.data.ticket.id;
+        queryClient.setQueryData(["chat", ticketId], chunk.data);
+        if (!first) return;
+        queryClient.setQueryData(draftKey(ticketId), THINKING);
+        onRouted?.(ticketId);
+        return;
+      }
+      if (ticketId === undefined) return;
+      if (chunk.type === "finish") finished = true;
+      queryClient.setQueryData<Draft | null>(draftKey(ticketId), (d) => nextDraft(d, chunk));
+    },
+  };
+};
+
+/** An answer cut short: drop the draft and read the chat as it was saved. */
+const settle = (queryClient: QueryClient, on: ReturnType<typeof sendWriter>) => {
+  const ticketId = on.ticketId();
+  if (ticketId === undefined || on.finished()) return;
+  queryClient.setQueryData(draftKey(ticketId), null);
+  void queryClient.invalidateQueries({ queryKey: ["chat", ticketId], exact: true });
+};
+
 /** Start a chat: pick the project it is about, say what you need. Lists the chats you have. */
 export const ChatHome = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["chat-projects"], queryFn: api.chatProjects });
   const chats = useQuery({
     queryKey: ["my-chats"],
@@ -76,9 +122,19 @@ export const ChatHome = () => {
     refetchInterval: SLOW_MS,
   });
   const [projectId, setProjectId] = useState<string | null>(null);
+  // The chat page opens as soon as the message is routed; its acknowledgement streams in there.
   const start = useMutation({
-    mutationFn: (content: string) => api.startChat(projectId!, content),
-    onSuccess: (chat) => navigate({ to: "/chat/$ticketId", params: { ticketId: chat.ticket.id } }),
+    mutationFn: async (content: string) => {
+      const on = sendWriter(
+        queryClient,
+        (ticketId) => void navigate({ to: "/chat/$ticketId", params: { ticketId } }),
+      );
+      try {
+        await api.startChat(projectId!, content, on.chunk);
+      } finally {
+        settle(queryClient, on);
+      }
+    },
   });
   const choices = projects.data?.projects ?? [];
   return (
@@ -112,6 +168,12 @@ export const ChatHome = () => {
           busy={start.isPending || projectId === null}
           onSend={(content) => start.mutate(content)}
         />
+        {start.isPending && start.variables !== undefined && (
+          <div className="flex flex-col gap-3">
+            <Bubble message={pending(start.variables)} onChoose={() => {}} />
+            <DraftBubble draft={THINKING} />
+          </div>
+        )}
         {start.isError && <QueryError error={start.error} />}
       </section>
       <section className="flex flex-col gap-2">
@@ -178,14 +240,56 @@ const Bubble = ({
   );
 };
 
+/** The Coordinator's acknowledgement while it is written: "Thinking…" until its first words. */
+const DraftBubble = ({ draft }: { draft: Draft }) => (
+  <div className="flex justify-start" aria-live="polite">
+    <div className="max-w-[85%] rounded-2xl border bg-card px-3.5 py-2.5">
+      {draft.text === "" ? (
+        <p className="animate-pulse text-sm text-muted-foreground">Thinking…</p>
+      ) : (
+        <p className="text-sm leading-relaxed whitespace-pre-wrap">{draft.text}</p>
+      )}
+    </div>
+  </div>
+);
+
+/** A member's message as drawn the moment it is sent, under the id it will be saved with. */
+const pending = (
+  content: string,
+  ticketId = "",
+  id: string = crypto.randomUUID(),
+): ChatMessage => ({
+  id,
+  ticketId,
+  role: "member",
+  content,
+  createdAt: new Date().toISOString(),
+});
+
 /** One chat: its messages, live over server-sent events, and a box to write the next one. */
 export const ChatThread = ({ ticketId }: { ticketId: string }) => {
   const queryClient = useQueryClient();
   const key = ["chat", ticketId];
   const chat = useQuery({ queryKey: key, queryFn: () => api.myChat(ticketId) });
+  const draft = useDraft(ticketId);
+  // The message and "Thinking…" show at once; the answer then fills in the acknowledgement.
   const send = useMutation({
-    mutationFn: (content: string) => api.sendChatMessage(ticketId, content),
-    onSuccess: (view) => queryClient.setQueryData(key, view),
+    mutationFn: async (content: string) => {
+      const message = pending(content, ticketId);
+      queryClient.setQueryData<ChatViewData>(key, (old) => old && withMessage(old, message));
+      queryClient.setQueryData(draftKey(ticketId), THINKING);
+      const on = sendWriter(queryClient);
+      try {
+        await api.sendChatMessage(ticketId, { id: message.id, content }, on.chunk);
+      } finally {
+        if (on.ticketId() === undefined) {
+          // Refused before routing: nothing was saved, so drop what was drawn.
+          queryClient.setQueryData(draftKey(ticketId), null);
+          void queryClient.invalidateQueries({ queryKey: key, exact: true });
+        }
+        settle(queryClient, on);
+      }
+    },
   });
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -202,10 +306,7 @@ export const ChatThread = ({ ticketId }: { ticketId: string }) => {
           if (frame.event === "status") {
             return { ...old, ticket: frame.data as ChatViewData["ticket"] };
           }
-          const message = frame.data as ChatMessage;
-          return old.messages.some((m) => m.id === message.id)
-            ? old
-            : { ...old, messages: [...old.messages, message] };
+          return withMessage(old, frame.data as ChatMessage);
         });
       },
       controller.signal,
@@ -215,13 +316,15 @@ export const ChatThread = ({ ticketId }: { ticketId: string }) => {
   }, [ticketId]);
 
   const count = chat.data?.messages.length;
+  const written = draft?.text.length;
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [count]);
+  }, [count, written]);
 
   if (chat.isPending) return <Skeleton className="h-64" />;
   if (chat.isError) return <QueryError error={chat.error} />;
   const { ticket, messages } = chat.data;
+  const writing = shownDraft(draft, messages);
   return (
     <div className="flex h-[calc(100dvh-8rem)] flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
@@ -239,6 +342,7 @@ export const ChatThread = ({ ticketId }: { ticketId: string }) => {
         {messages.map((m) => (
           <Bubble key={m.id} message={m} onChoose={(text) => send.mutate(text)} />
         ))}
+        {writing && <DraftBubble draft={writing} />}
         <div ref={bottom} />
       </div>
       {send.isError && <QueryError error={send.error} />}
