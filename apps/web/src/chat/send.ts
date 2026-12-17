@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatSendFrame, ChatView } from "@project-os/contracts";
+import type { ChatMessage, ChatSendChunk, ChatView } from "@project-os/contracts";
 
 /**
  * The Coordinator's acknowledgement while a send is answered: `id` is null until the message is
@@ -12,13 +12,17 @@ export interface Draft {
 /** Drawn the moment a message is sent, before the Coordinator has said anything. */
 export const THINKING: Draft = { id: null, text: "" };
 
-/** The draft once the send is routed: kept, under its id, when an acknowledgement follows. */
-export const draftAfter = (frame: ChatSendFrame): Draft | null =>
-  frame.ackId === null ? null : { id: frame.ackId, text: "" };
-
-/** The draft with the next piece of the acknowledgement. */
-export const grow = (draft: Draft | null | undefined, text: string): Draft | null =>
-  draft ? { ...draft, text: draft.text + text } : null;
+/**
+ * The draft after a chunk of the send's answer: `start` opens it under the acknowledgement's
+ * message id, `text-delta` adds to it, `finish` ends it. Other chunks leave it as it is.
+ */
+export const nextDraft = (draft: Draft | null | undefined, chunk: ChatSendChunk): Draft | null => {
+  if (chunk.type === "start") return { id: chunk.messageId, text: "" };
+  if (chunk.type === "finish") return null;
+  if (chunk.type === "text-delta")
+    return draft ? { ...draft, text: draft.text + chunk.delta } : null;
+  return draft ?? null;
+};
 
 /** The draft to draw: none once the saved acknowledgement is among the messages. */
 export const shownDraft = (

@@ -6,7 +6,8 @@ export interface SseFrame {
 
 /**
  * Splits `buffer` into the complete frames it holds and what is left over (a frame still
- * arriving). Comment lines (`: keepalive`) and frames without data are dropped.
+ * arriving). Comment lines (`: keepalive`), frames without data and the AI SDK's `[DONE]`
+ * terminator are dropped.
  */
 export const parseSse = (buffer: string): { frames: SseFrame[]; rest: string } => {
   const parts = buffer.split("\n\n");
@@ -19,7 +20,8 @@ export const parseSse = (buffer: string): { frames: SseFrame[]; rest: string } =
       if (line.startsWith("event: ")) event = line.slice("event: ".length);
       else if (line.startsWith("data: ")) data = line.slice("data: ".length);
     }
-    if (data !== undefined) frames.push({ event, data: JSON.parse(data) as unknown });
+    if (data !== undefined && data !== "[DONE]")
+      frames.push({ event, data: JSON.parse(data) as unknown });
   }
   return { frames, rest };
 };

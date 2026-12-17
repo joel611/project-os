@@ -1,6 +1,6 @@
 import type { ChatMessage, ChatView } from "@project-os/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { draftAfter, grow, shownDraft, THINKING, withMessage } from "./send.ts";
+import { nextDraft, shownDraft, THINKING, withMessage } from "./send.ts";
 
 const message = (id: string, role: ChatMessage["role"] = "member"): ChatMessage => ({
   id,
@@ -12,16 +12,24 @@ const message = (id: string, role: ChatMessage["role"] = "member"): ChatMessage 
 const chat = (messages: ChatMessage[]) => ({ ticket: {}, messages }) as unknown as ChatView;
 
 describe("chat send drafts", () => {
-  it("thinks, then fills in the acknowledgement piece by piece", () => {
-    const routed = draftAfter({ chat: chat([]), ackId: "a1" });
-    expect(routed).toEqual({ id: "a1", text: "" });
-    expect(grow(grow(routed, "On "), "it.")).toEqual({ id: "a1", text: "On it." });
+  it("thinks, then fills in the acknowledgement chunk by chunk, and ends at finish", () => {
+    const routed = nextDraft(THINKING, { type: "data-chat", data: chat([]) });
+    expect(routed).toBe(THINKING);
+    const started = nextDraft(routed, { type: "start", messageId: "a1" });
+    expect(started).toEqual({ id: "a1", text: "" });
+    const written = [
+      { type: "text-start", id: "a1" } as const,
+      { type: "text-delta", id: "a1", delta: "On " } as const,
+      { type: "text-delta", id: "a1", delta: "it." } as const,
+      { type: "text-end", id: "a1" } as const,
+    ].reduce(nextDraft, started);
+    expect(written).toEqual({ id: "a1", text: "On it." });
+    expect(nextDraft(written, { type: "finish" })).toBeNull();
   });
 
-  it("drops the draft when no acknowledgement follows, and ignores text after that", () => {
-    expect(draftAfter({ chat: chat([]), ackId: null })).toBeNull();
-    expect(grow(null, "late")).toBeNull();
-    expect(grow(undefined, "late")).toBeNull();
+  it("has no draft for text that comes without one", () => {
+    expect(nextDraft(null, { type: "text-delta", id: "a1", delta: "late" })).toBeNull();
+    expect(nextDraft(undefined, { type: "text-end", id: "a1" })).toBeNull();
   });
 
   it("stops drawing the draft once the saved acknowledgement is in the chat", () => {

@@ -1,12 +1,12 @@
 import { Renderer } from "@openuidev/react-lang";
-import type { ChatMessage, ChatSendFrame, ChatView as ChatViewData } from "@project-os/contracts";
+import type { ChatMessage, ChatSendChunk, ChatView as ChatViewData } from "@project-os/contracts";
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SendHorizonal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api";
 import { chatLibrary, isOpenUi } from "@/chat/library";
-import { type Draft, draftAfter, grow, shownDraft, THINKING, withMessage } from "@/chat/send";
+import { type Draft, nextDraft, shownDraft, THINKING, withMessage } from "@/chat/send";
 import { followSse } from "@/chat/sse";
 import { Empty, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -75,33 +75,36 @@ const useDraft = (ticketId: string) =>
     .data;
 
 /**
- * Writes a send's streamed answer into the cache: the chat at each `chat` frame, and the
- * acknowledgement as it is written. `onRouted` runs once, when the chat's ticket is known.
+ * Writes a send's streamed answer into the cache, chunk by chunk: the chat at each `data-chat`,
+ * and the acknowledgement as it is written. Until the first `data-chat` the chat's ticket is
+ * unknown; `onRouted` runs then, once.
  */
-const sendHandlers = (queryClient: QueryClient, onRouted?: (ticketId: string) => void) => {
+const sendWriter = (queryClient: QueryClient, onRouted?: (ticketId: string) => void) => {
   let ticketId: string | undefined;
   let finished = false;
   return {
     ticketId: () => ticketId,
-    /** The answer reached its end: the chat as saved, with no acknowledgement left to come. */
+    /** The answer reached `finish`: the chat as saved, with nothing left to come. */
     finished: () => finished,
-    chat: (frame: ChatSendFrame) => {
-      const first = ticketId === undefined;
-      ticketId = frame.chat.ticket.id;
-      finished = frame.ackId === null;
-      queryClient.setQueryData(["chat", ticketId], frame.chat);
-      queryClient.setQueryData(draftKey(ticketId), draftAfter(frame));
-      if (first) onRouted?.(ticketId);
-    },
-    delta: (text: string) => {
-      if (ticketId)
-        queryClient.setQueryData<Draft | null>(draftKey(ticketId), (d) => grow(d, text));
+    chunk: (chunk: ChatSendChunk) => {
+      if (chunk.type === "data-chat") {
+        const first = ticketId === undefined;
+        ticketId = chunk.data.ticket.id;
+        queryClient.setQueryData(["chat", ticketId], chunk.data);
+        if (!first) return;
+        queryClient.setQueryData(draftKey(ticketId), THINKING);
+        onRouted?.(ticketId);
+        return;
+      }
+      if (ticketId === undefined) return;
+      if (chunk.type === "finish") finished = true;
+      queryClient.setQueryData<Draft | null>(draftKey(ticketId), (d) => nextDraft(d, chunk));
     },
   };
 };
 
 /** An answer cut short: drop the draft and read the chat as it was saved. */
-const settle = (queryClient: QueryClient, on: ReturnType<typeof sendHandlers>) => {
+const settle = (queryClient: QueryClient, on: ReturnType<typeof sendWriter>) => {
   const ticketId = on.ticketId();
   if (ticketId === undefined || on.finished()) return;
   queryClient.setQueryData(draftKey(ticketId), null);
@@ -122,12 +125,12 @@ export const ChatHome = () => {
   // The chat page opens as soon as the message is routed; its acknowledgement streams in there.
   const start = useMutation({
     mutationFn: async (content: string) => {
-      const on = sendHandlers(
+      const on = sendWriter(
         queryClient,
         (ticketId) => void navigate({ to: "/chat/$ticketId", params: { ticketId } }),
       );
       try {
-        await api.startChat(projectId!, content, on);
+        await api.startChat(projectId!, content, on.chunk);
       } finally {
         settle(queryClient, on);
       }
@@ -275,9 +278,9 @@ export const ChatThread = ({ ticketId }: { ticketId: string }) => {
       const message = pending(content, ticketId);
       queryClient.setQueryData<ChatViewData>(key, (old) => old && withMessage(old, message));
       queryClient.setQueryData(draftKey(ticketId), THINKING);
-      const on = sendHandlers(queryClient);
+      const on = sendWriter(queryClient);
       try {
-        await api.sendChatMessage(ticketId, { id: message.id, content }, on);
+        await api.sendChatMessage(ticketId, { id: message.id, content }, on.chunk);
       } finally {
         if (on.ticketId() === undefined) {
           // Refused before routing: nothing was saved, so drop what was drawn.

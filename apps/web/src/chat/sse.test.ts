@@ -13,6 +13,12 @@ describe("parseSse", () => {
     expect(rest).toBe('event: message\ndata: {"c"');
   });
 
+  it("drops the AI SDK's [DONE] terminator", () => {
+    expect(parseSse('data: {"type":"finish"}\n\ndata: [DONE]\n\n').frames).toEqual([
+      { event: "message", data: { type: "finish" } },
+    ]);
+  });
+
   it("has nothing for an empty buffer", () => {
     expect(parseSse("")).toEqual({ frames: [], rest: "" });
   });

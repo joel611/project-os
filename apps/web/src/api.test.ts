@@ -114,28 +114,32 @@ describe("makeApi", () => {
     expect(calls.at(-1)![1]).toMatchObject({ headers: {} });
   });
 
-  it("reads a chat send's answer as it streams", async () => {
+  it("reads a chat send's answer as it streams, in the AI SDK chunks it knows", async () => {
     const view = { ticket: chatTicket, messages: [] };
     const sse = [
-      `event: chat\ndata: ${JSON.stringify({ chat: view, ackId: "a1" })}\n\n`,
-      `event: delta\ndata: {"text":"On "}\n\n`,
-      `event: delta\ndata: {"text":"it."}\n\n`,
-      `event: chat\ndata: ${JSON.stringify({ chat: view, ackId: null })}\n\n`,
-    ].join("");
+      { type: "data-chat", data: view },
+      { type: "start", messageId: "a1" },
+      { type: "text-start", id: "a1" },
+      { type: "text-delta", id: "a1", delta: "On it." },
+      { type: "reasoning-delta", id: "r1", delta: "a part this page skips" },
+      { type: "text-end", id: "a1" },
+      { type: "finish" },
+    ]
+      .map((c) => `data: ${JSON.stringify(c)}\n\n`)
+      .join("")
+      .concat("data: [DONE]\n\n");
     const calls: Array<[string, RequestInit | undefined]> = [];
     const fetchFn = (async (url: string, init?: RequestInit) => {
       calls.push([url, init]);
       return new Response(sse);
     }) as typeof fetch;
-    const seen: unknown[] = [];
-    const on = {
-      chat: (f: { ackId: string | null }) => seen.push(f.ackId),
-      delta: (t: string) => seen.push(t),
-    };
+    const seen: string[] = [];
+    const on = (chunk: { type: string }) => void seen.push(chunk.type);
     const api = makeApi(fetchFn, "/api", { token: () => "tok", expired: () => {} });
     await api.startChat("p1", "plan", on);
     await api.sendChatMessage("t 1", { id: "m1", content: "more" }, on);
-    expect(seen).toEqual(["a1", "On ", "it.", null, "a1", "On ", "it.", null]);
+    const once = ["data-chat", "start", "text-start", "text-delta", "text-end", "finish"];
+    expect(seen).toEqual([...once, ...once]);
     expect(calls.map(([url, init]) => [url, init?.body])).toEqual([
       ["/api/me/chats", JSON.stringify({ projectId: "p1", content: "plan" })],
       ["/api/me/chats/t%201/messages", JSON.stringify({ id: "m1", content: "more" })],
@@ -156,7 +160,7 @@ describe("makeApi", () => {
         token: () => "tok",
         expired: () => void expired++,
       });
-    const on = { chat: () => {}, delta: () => {} };
+    const on = () => {};
     await expect(
       answering(404, JSON.stringify({ error: "TicketNotFound" })).sendChatMessage(
         "t1",
