@@ -1,8 +1,10 @@
 import type { EmailPage, MyEmail } from "@project-os/contracts";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { api, describeError } from "@/api";
 import { Empty, QueryError } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -21,9 +23,18 @@ type Summary = EmailPage["messages"][number];
 const QUERY_KEY = ["my-email"];
 const MESSAGES_KEY = ["my-email-messages"];
 
-/** An email opened: its text, read from Gmail now, and a way to file it under a project. */
-const Opened = ({ email, projects }: { email: Summary; projects: MyEmail["projects"] }) => {
+/** An email opened, Gmail style: subject, sender, its text read from Gmail now, and filing. */
+const Reader = ({
+  email,
+  projects,
+  onBack,
+}: {
+  email: Summary;
+  projects: MyEmail["projects"];
+  onBack: () => void;
+}) => {
   const qc = useQueryClient();
+  const now = useNow();
   const message = useQuery({
     queryKey: ["my-email-message", email.messageId],
     queryFn: () => api.myEmailMessage(email.messageId),
@@ -37,59 +48,87 @@ const Opened = ({ email, projects }: { email: Summary; projects: MyEmail["projec
   });
   const filedUnder = projects.find((p) => p.id === (message.data?.projectId ?? email.projectId));
   return (
-    <div className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-4 sm:px-6">
-      {message.isPending ? (
-        <Skeleton className="h-24" />
-      ) : message.isError ? (
-        <QueryError error={message.error} />
-      ) : (
-        <pre className="max-h-96 overflow-auto font-sans text-sm leading-relaxed whitespace-pre-wrap">
-          {message.data.body || "(no text)"}
-        </pre>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {filedUnder ? (
-          <span className="text-[13px] text-muted-foreground">Filed under {filedUnder.name}</span>
-        ) : (
-          <Select
-            items={projects.map((p) => ({ value: p.id, label: p.name }))}
-            value={null}
-            disabled={assign.isPending}
-            onValueChange={(projectId) => projectId && assign.mutate(projectId)}
-          >
-            <SelectTrigger
-              aria-label={`Assign "${email.subject}" to a project`}
-              className="h-[34px] min-w-44 border-border bg-card text-xs font-medium shadow-card"
+    <article className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-col gap-3 border-b px-4 py-4 sm:px-6">
+        <Button variant="ghost" size="sm" className="-ml-2 w-fit md:hidden" onClick={onBack}>
+          <ArrowLeft /> Back to inbox
+        </Button>
+        <h2 className="text-xl leading-snug font-medium">{email.subject || "(no subject)"}</h2>
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary">
+            {initial(email)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">
+              <span className="font-medium">{email.fromName ?? email.fromAddress}</span>
+              {email.fromName && (
+                <span className="text-muted-foreground"> &lt;{email.fromAddress}&gt;</span>
+              )}
+            </p>
+            <p className="text-[13px] text-muted-foreground">
+              {relativeTime(email.receivedAt, now)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {filedUnder ? (
+            <Badge variant="secondary">Filed under {filedUnder.name}</Badge>
+          ) : (
+            <Select
+              items={projects.map((p) => ({ value: p.id, label: p.name }))}
+              value={null}
+              disabled={assign.isPending}
+              onValueChange={(projectId) => projectId && assign.mutate(projectId)}
             >
-              <SelectValue placeholder="Assign to project…" />
-            </SelectTrigger>
-            <SelectContent align="start" alignItemWithTrigger={false}>
-              {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="text-xs">
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {assign.isError && (
-          <span className="text-[13px] text-destructive">{describeError(assign.error)}</span>
+              <SelectTrigger
+                aria-label={`Assign "${email.subject}" to a project`}
+                className="h-[34px] min-w-44 border-border bg-card text-xs font-medium shadow-card"
+              >
+                <SelectValue placeholder="Assign to project…" />
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false}>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id} className="text-xs">
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {assign.isError && (
+            <span className="text-[13px] text-destructive">{describeError(assign.error)}</span>
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
+        {message.isPending ? (
+          <Skeleton className="h-24" />
+        ) : message.isError ? (
+          <QueryError error={message.error} />
+        ) : (
+          <pre className="font-sans text-sm leading-relaxed whitespace-pre-wrap">
+            {message.data.body || "(no text)"}
+          </pre>
         )}
       </div>
-    </div>
+    </article>
   );
 };
 
+const initial = (e: Pick<Summary, "fromName" | "fromAddress">) =>
+  (e.fromName ?? e.fromAddress).trim().charAt(0).toUpperCase() || "?";
+
+/** One line of the inbox: sender, subject and the start of the text, like Gmail's list. */
 const Row = ({
   email,
   projects,
-  open,
-  onToggle,
+  selected,
+  onSelect,
 }: {
   email: Summary;
   projects: MyEmail["projects"];
-  open: boolean;
-  onToggle: () => void;
+  selected: boolean;
+  onSelect: () => void;
 }) => {
   const now = useNow();
   const filedUnder = projects.find((p) => p.id === email.projectId);
@@ -97,33 +136,34 @@ const Row = ({
     <li>
       <button
         type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="flex w-full flex-col gap-1 px-4 py-3.5 text-left hover:bg-muted/40 sm:px-6"
+        aria-current={selected}
+        onClick={onSelect}
+        className={`flex w-full flex-col gap-0.5 border-l-2 px-4 py-3 text-left hover:bg-muted/60 ${
+          selected ? "border-primary bg-muted/60" : "border-transparent"
+        }`}
       >
         <div className="flex items-baseline justify-between gap-3">
-          <p className="truncate font-medium">{email.subject || "(no subject)"}</p>
-          <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
+          <p className="truncate text-sm font-semibold">{email.fromName ?? email.fromAddress}</p>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {relativeTime(email.receivedAt, now)}
           </span>
         </div>
+        <p className="truncate text-sm">{email.subject || "(no subject)"}</p>
         <p className="truncate text-[13px] text-muted-foreground">
-          {email.fromName ? `${email.fromName} · ` : ""}
-          {email.fromAddress}
-          {filedUnder && ` · filed under ${filedUnder.name}`}
+          {filedUnder && <span className="font-medium text-primary">{filedUnder.name} · </span>}
+          {email.snippet}
         </p>
-        {!open && email.snippet !== "" && (
-          <p className="line-clamp-1 text-[13px] text-muted-foreground">{email.snippet}</p>
-        )}
       </button>
-      {open && <Opened email={email} projects={projects} />}
     </li>
   );
 };
 
-/** The person's own Gmail, read live: nothing is kept until they file an email under a project. */
+/**
+ * The person's own Gmail, read live, laid out like Gmail: a list on the left and the open email
+ * on the right (one at a time on a phone). Nothing is kept until they file an email.
+ */
 const Inbox = ({ projects }: { projects: MyEmail["projects"] }) => {
-  const [opened, setOpened] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const pages = useInfiniteQuery({
     queryKey: MESSAGES_KEY,
     queryFn: ({ pageParam }) => api.myEmailMessages(pageParam),
@@ -147,29 +187,50 @@ const Inbox = ({ projects }: { projects: MyEmail["projects"] }) => {
   if (messages.length === 0) {
     return <Empty title="No mail" hint="Nothing in this part of your Gmail." />;
   }
+  const open = messages.find((m) => m.messageId === openId);
   return (
-    <div className="flex flex-col gap-3">
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-card">
-        {messages.map((m) => (
-          <Row
-            key={m.messageId}
-            email={m}
+    <div className="flex h-[36rem] overflow-hidden rounded-xl border bg-card shadow-card">
+      <div
+        className={`min-h-0 w-full flex-col overflow-auto md:flex md:w-[22rem] md:shrink-0 md:border-r ${
+          open ? "hidden" : "flex"
+        }`}
+      >
+        <ul className="divide-y">
+          {messages.map((m) => (
+            <Row
+              key={m.messageId}
+              email={m}
+              projects={projects}
+              selected={m.messageId === openId}
+              onSelect={() => setOpenId(m.messageId)}
+            />
+          ))}
+        </ul>
+        {pages.hasNextPage && (
+          <Button
+            variant="ghost"
+            className="m-2"
+            disabled={pages.isFetchingNextPage}
+            onClick={() => void pages.fetchNextPage()}
+          >
+            Load older mail
+          </Button>
+        )}
+      </div>
+      <div className={`min-w-0 flex-1 flex-col md:flex ${open ? "flex" : "hidden"}`}>
+        {open ? (
+          <Reader
+            key={open.messageId}
+            email={open}
             projects={projects}
-            open={opened === m.messageId}
-            onToggle={() => setOpened(opened === m.messageId ? null : m.messageId)}
+            onBack={() => setOpenId(null)}
           />
-        ))}
-      </ul>
-      {pages.hasNextPage && (
-        <Button
-          variant="outline"
-          className="self-center"
-          disabled={pages.isFetchingNextPage}
-          onClick={() => void pages.fetchNextPage()}
-        >
-          Load older mail
-        </Button>
-      )}
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            Select an email to read it
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -218,6 +279,10 @@ const Mailbox = () => {
   const changed = picked !== null && picked !== mail.data.label;
   return (
     <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h2 className="px-2 text-xs font-medium tracking-wide text-muted-foreground">Your mail</h2>
+        <Inbox projects={projects} />
+      </section>
       <div className="flex flex-col gap-4 rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -307,10 +372,6 @@ const Mailbox = () => {
           Discord, then turn it off and on again to check.
         </p>
       )}
-      <section className="flex flex-col gap-2">
-        <h2 className="px-2 text-xs font-medium tracking-wide text-muted-foreground">Your mail</h2>
-        <Inbox projects={projects} />
-      </section>
     </div>
   );
 };
