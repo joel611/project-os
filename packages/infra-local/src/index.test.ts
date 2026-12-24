@@ -47,14 +47,21 @@ describe("LocalLive", () => {
         const labels = yield* Effect.flip(
           (yield* EmailSource).labels({ channelType: "discord", id: "u1" }),
         );
+        const owner = { channelType: "discord", id: "u1" } as const;
+        const list = yield* Effect.flip(
+          (yield* EmailSource).list({ owner, label: "all", limit: 1, page: null }),
+        );
+        const get = yield* Effect.flip((yield* EmailSource).get(owner, "m1"));
         const classify = yield* Effect.flip(
           (yield* EmailClassifier).classify({ from: "a", subject: "b", body: "c", projects: [] }),
         );
-        return { read, labels, classify };
+        return { read, labels, list, get, classify };
       }).pipe(Effect.provide(live())),
     );
     expect(out.read).toMatchObject({ reconnect: false, message: "Email is not configured." });
     expect(out.labels.message).toBe("Email is not configured.");
+    expect(out.list.message).toBe("Email is not configured.");
+    expect(out.get.message).toBe("Email is not configured.");
     expect(out.classify.message).toBe("Email is not configured.");
   });
 

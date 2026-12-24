@@ -163,6 +163,48 @@ describe("gmailEmailSource labels", () => {
     });
   });
 
+  it("lists and opens mail with their own token", async () => {
+    const live = (token: Parameters<typeof connections>[0]) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const source = yield* EmailSource;
+          return {
+            page: yield* source
+              .list({ owner: ada, label: "all", limit: 5, page: null })
+              .pipe(Effect.result),
+            one: yield* source.get(ada, "m1").pipe(Effect.result),
+          };
+        }).pipe(
+          Effect.provide(
+            gmailEmailSource({
+              fetch: async (input) =>
+                input.includes("/messages?")
+                  ? Response.json({ messages: [{ id: "m1" }] })
+                  : Response.json({
+                      id: "m1",
+                      threadId: "t1",
+                      snippet: "Hi",
+                      payload: {
+                        mimeType: "text/plain",
+                        headers: [{ name: "Subject", value: "Hi" }],
+                        body: { data: b64("hello") },
+                      },
+                    }),
+            }).pipe(Layer.provide(connections(token))),
+          ),
+        ),
+      );
+    const ok = await live(scoped);
+    expect(ok.page).toMatchObject({
+      _tag: "Success",
+      success: { next: null, messages: [{ messageId: "m1", subject: "Hi", snippet: "Hi" }] },
+    });
+    expect(ok.one).toMatchObject({ _tag: "Success", success: { body: "hello" } });
+    const gone = await live("not_connected");
+    expect(gone.page).toMatchObject({ failure: { reconnect: true } });
+    expect(gone.one).toMatchObject({ failure: { reconnect: true } });
+  });
+
   it("asks to reconnect with no Gmail access, and reports Gmail being down", async () => {
     expect(await labels("not_connected")).toMatchObject({ failure: { reconnect: true } });
     expect(await labels(scoped, 503)).toMatchObject({ failure: { reconnect: false } });

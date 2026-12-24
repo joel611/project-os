@@ -328,3 +328,83 @@ describe("parseFrom and bodyOf", () => {
     expect(bodyOf({ mimeType: "application/pdf" })).toBe("");
   });
 });
+
+describe("createGmailReader live reads", () => {
+  it("lists the newest inbox mail a page at a time, without promotions or deleted mail", async () => {
+    const g = gmail({
+      "/messages": () =>
+        json({
+          messages: [{ id: "a" }, { id: "gone" }, { id: "promo" }, { id: "b" }],
+          nextPageToken: "n2",
+        }),
+      "/messages/a": () => json({ ...message("a"), snippet: "Hello there" }),
+      "/messages/gone": () => new Response("", { status: 404 }),
+      "/messages/promo": () =>
+        json(message("promo", { labelIds: ["INBOX", "CATEGORY_PROMOTIONS"] })),
+      "/messages/b": () => json(message("b", { internalDate: undefined })),
+    });
+    const page = await g.reader.list({ token: "tok", label: "all", limit: 4, page: "n1" });
+    expect(page.next).toBe("n2");
+    expect(page.messages.map((m) => m.messageId)).toEqual(["a", "b"]);
+    expect(page.messages[0]).toEqual({
+      messageId: "a",
+      threadId: "t-a",
+      fromName: "Dana, A",
+      fromAddress: "dana@acme.test",
+      subject: "Subject a",
+      snippet: "Hello there",
+      receivedAt: "2026-11-24T10:00:00.000Z",
+    });
+    expect(page.messages[1]!.snippet).toBe("");
+    expect(g.calls[0]).toContain("labelIds=INBOX");
+    expect(g.calls[0]).toContain("pageToken=n1");
+    expect(g.calls[1]).toContain("format=metadata");
+  });
+
+  it("lists a chosen label, even promotions, and an empty mailbox", async () => {
+    const g = gmail({
+      "/messages": () => json({ messages: [{ id: "promo" }] }),
+      "/messages/promo": () => json(message("promo", { labelIds: ["CATEGORY_PROMOTIONS"] })),
+    });
+    const page = await g.reader.list({
+      token: "tok",
+      label: "CATEGORY_PROMOTIONS",
+      limit: 4,
+      page: null,
+    });
+    expect(page).toMatchObject({ next: null, messages: [{ messageId: "promo" }] });
+    expect(g.calls[0]).toContain("labelIds=CATEGORY_PROMOTIONS");
+    expect(g.calls[0]).not.toContain("pageToken");
+
+    const empty = gmail({ "/messages": () => json({}) });
+    expect(await empty.reader.list({ token: "t", label: "all", limit: 4, page: null })).toEqual({
+      messages: [],
+      next: null,
+    });
+    const none = gmail({ "/messages": () => new Response("", { status: 404 }) });
+    expect(await none.reader.list({ token: "t", label: "all", limit: 4, page: null })).toEqual({
+      messages: [],
+      next: null,
+    });
+  });
+
+  it("opens one message with its text, or null when it is gone", async () => {
+    const g = gmail({
+      "/messages/a": () => json(message("a")),
+      "/messages/gone": () => new Response("", { status: 404 }),
+      "/messages/bare": () => json({ id: "bare", threadId: "t" }),
+    });
+    expect(await g.reader.get("tok", "a")).toEqual({
+      messageId: "a",
+      threadId: "t-a",
+      fromName: "Dana, A",
+      fromAddress: "dana@acme.test",
+      subject: "Subject a",
+      body: "plain a",
+      receivedAt: "2026-11-24T10:00:00.000Z",
+    });
+    expect(g.calls[0]).toContain("format=full");
+    expect(await g.reader.get("tok", "gone")).toBeNull();
+    expect(await g.reader.get("tok", "bare")).toBeNull();
+  });
+});

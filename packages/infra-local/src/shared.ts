@@ -58,13 +58,17 @@ export const UserConnectionsUnavailable = Layer.succeed(UserConnections, {
   accessToken: notConfigured,
 });
 
+const unconfigured = Effect.fail(
+  new EmailSourceError({ message: "Email is not configured.", reconnect: false }),
+);
+
 /** Placeholders until an entry file supplies mailbox reading and the email classifier. */
 export const EmailUnavailable = Layer.mergeAll(
   Layer.succeed(EmailSource, {
-    sync: () =>
-      Effect.fail(new EmailSourceError({ message: "Email is not configured.", reconnect: false })),
-    labels: () =>
-      Effect.fail(new EmailSourceError({ message: "Email is not configured.", reconnect: false })),
+    sync: () => unconfigured,
+    list: () => unconfigured,
+    get: () => unconfigured,
+    labels: () => unconfigured,
   }),
   Layer.succeed(EmailClassifier, {
     classify: () => Effect.fail(new EmailClassifierError({ message: "Email is not configured." })),

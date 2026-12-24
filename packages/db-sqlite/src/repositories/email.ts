@@ -117,22 +117,20 @@ export const makeEmailRepository = (db: SqliteDb): Impl => ({
           suggestedProjectId: e.suggestedProjectId,
           confidence: e.confidence,
         })
-        .onConflictDoNothing()
-        .returning({ id: emails.id }),
-    ).pipe(Effect.map((rows) => rows.length > 0)),
-  get: (id) =>
-    q(() => db.select().from(emails).where(eq(emails.id, id))).pipe(
-      Effect.map(([r]) => (r ? toItem(r) : null)),
-    ),
-  update: (id, patch) =>
-    q(() => db.update(emails).set(patch).where(eq(emails.id, id))).pipe(Effect.asVoid),
-  listUnassigned: (owner) =>
+        .onConflictDoNothing(),
+    ).pipe(Effect.asVoid),
+  filed: (owner, messageIds) =>
     q(() =>
       db
         .select()
         .from(emails)
-        .where(and(ownedBy(owner), eq(emails.status, "unassigned")))
-        .orderBy(desc(emails.receivedAt)),
+        .where(
+          and(
+            ownedBy(owner),
+            eq(emails.status, "assigned"),
+            inArray(emails.messageId, [...messageIds]),
+          ),
+        ),
     ).pipe(Effect.map((rows) => rows.map(toItem))),
   examples: (limit) =>
     q(() =>

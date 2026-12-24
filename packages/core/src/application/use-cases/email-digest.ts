@@ -2,6 +2,9 @@ import {
   type EmailAssignedBy,
   type EmailDigestSource,
   type EmailItem,
+  type EmailMessage,
+  type EmailPage,
+  EMAIL_LABEL_ALL,
   GMAIL_WEB,
   type MyEmail,
   type Requester,
@@ -16,6 +19,7 @@ import {
   IdGenerator,
   KeyValueStore,
   MemoryRepository,
+  type MailMessage,
   type Mailbox,
   ProjectRepository,
 } from "../ports/index.ts";
@@ -56,17 +60,22 @@ const EXAMPLES_PER_PROJECT = 5;
 const KNOWN_TITLES = 50;
 const TITLE_MAX = 80;
 const QUOTE_MAX = 500;
-const EXCERPT_MAX = 240;
+/** Most mail one page of the live view holds. */
+export const EMAIL_PAGE_SIZE = 25;
 
 export class EmailNotFound extends Data.TaggedError("EmailNotFound")<{
   readonly emailId: string;
+}> {}
+
+/** The email is already filed under a project. */
+export class EmailAlreadyFiled extends Data.TaggedError("EmailAlreadyFiled")<{
+  readonly messageId: string;
 }> {}
 
 export class EmailDigestFailed extends Data.TaggedError("EmailDigestFailed")<{
   readonly message: string;
 }> {}
 
-const same = (a: Requester, b: Requester) => a.channelType === b.channelType && a.id === b.id;
 const keyOf = (owner: Requester) => `${owner.channelType}:${owner.id}`;
 const fromLine = (e: Pick<EmailItem, "fromName" | "fromAddress">) =>
   e.fromName ? `${e.fromName} <${e.fromAddress}>` : e.fromAddress;
@@ -123,12 +132,11 @@ export const setMailboxEnabled = (
 export const listEmailLabels = (owner: Requester) =>
   Effect.flatMap(EmailSource, (source) => source.labels(owner));
 
-/** `GET /me/email`: the person's mailbox state and the emails waiting for a project. */
+/** `GET /me/email`: the person's mailbox state and the projects mail may be filed under. */
 export const getMyEmail = (owner: Requester, available: boolean) =>
   Effect.gen(function* () {
     const repo = yield* EmailRepository;
     const mailbox = yield* repo.mailbox(owner);
-    const waiting = yield* repo.listUnassigned(owner);
     const projects = yield* (yield* ProjectRepository).list;
     const result: MyEmail = {
       available,
@@ -140,26 +148,57 @@ export const getMyEmail = (owner: Requester, available: boolean) =>
       projects: projects
         .filter((p) => p.status === "active")
         .map((p) => ({ id: p.id, name: p.name })),
-      unassigned: waiting.map((e) => ({
-        id: e.id,
-        fromName: e.fromName,
-        fromAddress: e.fromAddress,
-        subject: e.subject,
-        excerpt: clip(e.body.replace(/\s+/g, " "), EXCERPT_MAX),
-        receivedAt: e.receivedAt,
-        suggestedProjectId: e.suggestedProjectId,
-        confidence: e.confidence,
-      })),
     };
     return result;
   });
 
-/** Writes what an email says to the project's memory, then drops its body. */
+/** What the live view reads: the label the person chose to digest, else the whole inbox. */
+const viewedLabel = (mailbox: Mailbox | null) => mailbox?.label ?? EMAIL_LABEL_ALL;
+
+/**
+ * `GET /me/email/messages`: a page of the person's own Gmail, read now. Nothing is stored; mail
+ * already filed under a project says which.
+ */
+export const listMyEmail = (owner: Requester, page: string | null) =>
+  Effect.gen(function* () {
+    const repo = yield* EmailRepository;
+    const read = yield* (yield* EmailSource).list({
+      owner,
+      label: viewedLabel(yield* repo.mailbox(owner)),
+      limit: EMAIL_PAGE_SIZE,
+      page,
+    });
+    const filed = yield* repo.filed(
+      owner,
+      read.messages.map((m) => m.messageId),
+    );
+    const result: EmailPage = {
+      messages: read.messages.map((m) => ({
+        ...m,
+        projectId: filed.find((f) => f.messageId === m.messageId)?.projectId ?? null,
+      })),
+      next: read.next,
+    };
+    return result;
+  });
+
+/** `GET /me/email/messages/:messageId`: one email of the person's own, opened live. */
+export const openMyEmail = (owner: Requester, messageId: string) =>
+  Effect.gen(function* () {
+    const message = yield* (yield* EmailSource).get(owner, messageId);
+    if (!message) return yield* new EmailNotFound({ emailId: messageId });
+    const [filed] = yield* (yield* EmailRepository).filed(owner, [messageId]);
+    const result: EmailMessage = { ...message, projectId: filed?.projectId ?? null };
+    return result;
+  });
+
+/** Writes what an email says to the project's memory, then stores the email without its body. */
 const fileEmail = (
   email: EmailItem,
   projectId: string,
   by: EmailAssignedBy,
   routing: PlacementRouting,
+  confidence: number | null,
 ) =>
   Effect.gen(function* () {
     const repo = yield* EmailRepository;
@@ -203,8 +242,16 @@ const fileEmail = (
         sourceMetadata: source,
       });
     }
-    // The body served its purpose; what was worth keeping is in memory.
-    yield* repo.update(email.id, { status: "assigned", projectId, assignedBy: by, body: "" });
+    // Mail is stored only now it is filed, and without its body: what was worth keeping is in memory.
+    yield* repo.insert({
+      ...email,
+      status: "assigned",
+      projectId,
+      assignedBy: by,
+      suggestedProjectId: confidence === null ? null : projectId,
+      confidence,
+      body: "",
+    });
     yield* audit({
       kind: "digest_event",
       action: by === "classifier" ? "email_filed" : "email_assigned",
@@ -224,27 +271,44 @@ const fileEmail = (
     return points.length;
   });
 
+/** A mail message as the digest holds it before filing: redacted, with no project yet. */
+const toEmailItem = (owner: Requester, id: string, message: MailMessage): EmailItem => ({
+  id,
+  owner,
+  messageId: message.messageId,
+  threadId: message.threadId,
+  fromName: message.fromName,
+  fromAddress: message.fromAddress,
+  subject: clip(message.subject, 300),
+  body: redactEmailBody(message.body),
+  receivedAt: message.receivedAt,
+  status: "unassigned",
+  projectId: null,
+  assignedBy: null,
+  suggestedProjectId: null,
+  confidence: null,
+});
+
 /**
- * A person files a waiting email under a project (`projectId`) or dismisses it (null). Only the
- * owner's own emails: anything else is `EmailNotFound`.
+ * A person files one of their emails under a project. It is read from Gmail now, redacted,
+ * digested into the project's memory and stored without its body. Mail already filed is
+ * `EmailAlreadyFiled`; mail Gmail no longer has is `EmailNotFound`.
  */
 export const assignEmail = (
   owner: Requester,
-  emailId: string,
-  projectId: string | null,
+  messageId: string,
+  projectId: string,
   routing: PlacementRouting = {},
 ) =>
   Effect.gen(function* () {
-    const repo = yield* EmailRepository;
-    const email = yield* repo.get(emailId);
-    if (!email || !same(email.owner, owner) || email.status !== "unassigned") {
-      return yield* new EmailNotFound({ emailId });
-    }
-    if (projectId === null) {
-      yield* repo.update(emailId, { status: "dismissed", body: "" });
-      return { saved: 0 };
-    }
-    return { saved: yield* fileEmail(email, projectId, "person", routing) };
+    const [filed] = yield* (yield* EmailRepository).filed(owner, [messageId]);
+    if (filed) return yield* new EmailAlreadyFiled({ messageId });
+    const message = yield* (yield* EmailSource).get(owner, messageId);
+    if (!message) return yield* new EmailNotFound({ emailId: messageId });
+    const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
+    return {
+      saved: yield* fileEmail(toEmailItem(owner, id, message), projectId, "person", routing, null),
+    };
   });
 
 const projectChoices = Effect.gen(function* () {
@@ -286,26 +350,11 @@ const syncMailbox = (mailbox: Mailbox, config: EmailDigestConfig) =>
 
     let stored = 0;
     for (const message of read.messages) {
-      const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
-      const email: EmailItem = {
-        id,
-        owner: mailbox.owner,
-        messageId: message.messageId,
-        threadId: message.threadId,
-        fromName: message.fromName,
-        fromAddress: message.fromAddress,
-        subject: clip(message.subject, 300),
-        body: redactEmailBody(message.body),
-        receivedAt: message.receivedAt,
-        status: "unassigned",
-        projectId: null,
-        assignedBy: null,
-        suggestedProjectId: null,
-        confidence: null,
-      };
-      if (!(yield* repo.insert(email))) continue;
+      // Filed already, by hand or by an earlier run.
+      if ((yield* repo.filed(mailbox.owner, [message.messageId])).length > 0) continue;
       stored++;
-      yield* classifyAndFile(email, config);
+      const id = yield* Effect.flatMap(IdGenerator, (g) => g.next);
+      yield* classifyAndFile(toEmailItem(mailbox.owner, id, message), config);
     }
     yield* repo.saveMailbox({
       ...mailbox,
@@ -318,7 +367,6 @@ const syncMailbox = (mailbox: Mailbox, config: EmailDigestConfig) =>
 
 const classifyAndFile = (email: EmailItem, config: EmailDigestConfig) =>
   Effect.gen(function* () {
-    const repo = yield* EmailRepository;
     const projects = yield* projectChoices;
     if (projects.length === 0) return;
     const answer = yield* (yield* EmailClassifier)
@@ -333,15 +381,16 @@ const classifyAndFile = (email: EmailItem, config: EmailDigestConfig) =>
           Effect.as(Effect.logWarning(`email classify failed: ${e.message}`), undefined),
         ),
       );
-    // Without an answer the email just waits for the person.
-    if (!answer) return;
-    yield* repo.update(email.id, {
-      suggestedProjectId: answer.projectId,
-      confidence: answer.confidence,
-    });
-    if (answer.projectId !== null && answer.confidence >= config.threshold) {
-      yield* fileEmail(email, answer.projectId, "classifier", config.routing ?? {}).pipe(
-        // A failed digest leaves it waiting, with the suggestion, for the person to assign.
+    // Mail the classifier is not sure about is not stored: it stays in Gmail for the person.
+    if (answer && answer.projectId !== null && answer.confidence >= config.threshold) {
+      yield* fileEmail(
+        email,
+        answer.projectId,
+        "classifier",
+        config.routing ?? {},
+        answer.confidence,
+      ).pipe(
+        // A failed digest leaves it in Gmail, unfiled, for the person to assign.
         Effect.catchTags({
           EmailDigestFailed: (e) => Effect.logWarning(`email digest failed: ${e.message}`),
           ProjectNotFound: () => Effect.logWarning("email classified to a project that is gone"),

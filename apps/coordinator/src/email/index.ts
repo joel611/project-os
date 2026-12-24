@@ -81,6 +81,12 @@ export const gmailEmailSource = (options?: {
           Effect.flatMap(tokenFor(owner), (token) =>
             call(() => reader.sync({ token, label, cursor, limit })),
           ),
+        list: ({ owner, label, limit, page }) =>
+          Effect.flatMap(tokenFor(owner), (token) =>
+            call(() => reader.list({ token, label, limit, page })),
+          ),
+        get: (owner, messageId) =>
+          Effect.flatMap(tokenFor(owner), (token) => call(() => reader.get(token, messageId))),
         labels: (owner) =>
           Effect.flatMap(tokenFor(owner), (token) => call(() => reader.labels(token))),
       };

@@ -22,26 +22,14 @@ export const EmailRepositoryInMemory = Layer.sync(EmailRepository, () => {
     mailbox: (owner) => Effect.sync(() => mailboxes.get(keyOf(owner)) ?? null),
     saveMailbox: (mailbox) => Effect.sync(() => void mailboxes.set(keyOf(mailbox.owner), mailbox)),
     enabledMailboxes: Effect.sync(() => [...mailboxes.values()].filter((m) => m.enabled)),
-    insert: (email) =>
-      Effect.sync(() => {
-        const taken = [...emails.values()].some(
-          (e) => keyOf(e.owner) === keyOf(email.owner) && e.messageId === email.messageId,
-        );
-        if (!taken) emails.set(email.id, email);
-        return !taken;
-      }),
-    get: (id) => Effect.sync(() => emails.get(id) ?? null),
-    update: (id, patch) =>
-      Effect.sync(() => {
-        const row = emails.get(id);
-        if (row) emails.set(id, { ...row, ...patch });
-      }),
-    listUnassigned: (owner) =>
+    insert: (email) => Effect.sync(() => void emails.set(email.id, email)),
+    filed: (owner, messageIds) =>
       Effect.sync(() =>
-        newestFirst(
-          [...emails.values()].filter(
-            (e) => keyOf(e.owner) === keyOf(owner) && e.status === "unassigned",
-          ),
+        [...emails.values()].filter(
+          (e) =>
+            keyOf(e.owner) === keyOf(owner) &&
+            e.status === "assigned" &&
+            messageIds.includes(e.messageId),
         ),
       ),
     examples: (limit) =>
@@ -77,6 +65,8 @@ export const makeEmailSourceFake = () => {
   let failure: { message: string; reconnect: boolean } | undefined;
   let labels: ReadonlyArray<EmailLabel> = [];
   const syncs: Array<{ label: string }> = [];
+  /** Everything ever delivered to a mailbox: what the person sees in Gmail. */
+  const inbox = new Map<string, Array<MailMessage & { readonly labels?: ReadonlyArray<string> }>>();
   let counter = 0;
   return {
     /** Queues mail for an owner. With `labels` on it, a sync for one label reads it only if listed. */
@@ -85,6 +75,7 @@ export const makeEmailSourceFake = () => {
       ...messages: Array<MailMessage & { readonly labels?: ReadonlyArray<string> }>
     ) => {
       queued.set(keyOf(owner), [...(queued.get(keyOf(owner)) ?? []), ...messages]);
+      inbox.set(keyOf(owner), [...(inbox.get(keyOf(owner)) ?? []), ...messages]);
     },
     fail: (next: { message: string; reconnect: boolean } | undefined) => {
       failure = next;
@@ -112,6 +103,33 @@ export const makeEmailSourceFake = () => {
           );
           return Effect.succeed({ messages, cursor: `h${++counter}` });
         }),
+      list: ({ owner, label, limit, page }) =>
+        Effect.suspend(() => {
+          if (failure) return Effect.fail(new EmailSourceError(failure));
+          const offset = page === null ? 0 : Number(page);
+          const shown = (inbox.get(keyOf(owner)) ?? [])
+            .filter((m) => label === "all" || (m.labels?.includes(label) ?? false))
+            .toSorted((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+          const messages = shown.slice(offset, offset + limit).map((m) => ({
+            messageId: m.messageId,
+            threadId: m.threadId,
+            fromName: m.fromName,
+            fromAddress: m.fromAddress,
+            subject: m.subject,
+            snippet: m.body.slice(0, 100),
+            receivedAt: m.receivedAt,
+          }));
+          const next = offset + limit < shown.length ? String(offset + limit) : null;
+          return Effect.succeed({ messages, next });
+        }),
+      get: (owner, messageId) =>
+        Effect.suspend(() =>
+          failure
+            ? Effect.fail(new EmailSourceError(failure))
+            : Effect.succeed(
+                (inbox.get(keyOf(owner)) ?? []).find((m) => m.messageId === messageId) ?? null,
+              ),
+        ),
       labels: () =>
         Effect.suspend(() =>
           failure ? Effect.fail(new EmailSourceError(failure)) : Effect.succeed(labels),

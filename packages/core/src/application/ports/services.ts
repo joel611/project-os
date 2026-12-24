@@ -546,6 +546,17 @@ export interface MailMessage {
   readonly receivedAt: string;
 }
 
+/** One line of a mailbox, read live: no body. */
+export interface MailSummary {
+  readonly messageId: string;
+  readonly threadId: string;
+  readonly fromName: string | null;
+  readonly fromAddress: string;
+  readonly subject: string;
+  readonly snippet: string;
+  readonly receivedAt: string;
+}
+
 /** Reading a mailbox failed; `reconnect` when the person has to link Gmail again. */
 export class EmailSourceError extends Data.TaggedError("EmailSourceError")<{
   readonly message: string;
@@ -570,6 +581,24 @@ export class EmailSource extends Context.Service<
       { readonly messages: ReadonlyArray<MailMessage>; readonly cursor: string },
       EmailSourceError
     >;
+    /**
+     * The newest mail the person would see in Gmail for `label`, a page at a time; nothing is
+     * kept. `page` is the `next` of the page before, null for the first. `next` is null at the end.
+     */
+    readonly list: (input: {
+      readonly owner: Requester;
+      readonly label: string;
+      readonly limit: number;
+      readonly page: string | null;
+    }) => Effect.Effect<
+      { readonly messages: ReadonlyArray<MailSummary>; readonly next: string | null },
+      EmailSourceError
+    >;
+    /** One message with its text; null when the mailbox no longer has it. */
+    readonly get: (
+      owner: Requester,
+      messageId: string,
+    ) => Effect.Effect<MailMessage | null, EmailSourceError>;
     /** The labels the person may limit the digest to. */
     readonly labels: (
       owner: Requester,

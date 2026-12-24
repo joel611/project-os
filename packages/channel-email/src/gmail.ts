@@ -23,6 +23,17 @@ export interface GmailMessage {
   readonly receivedAt: string;
 }
 
+/** One line of the person's mailbox: no body. */
+export interface GmailSummary {
+  readonly messageId: string;
+  readonly threadId: string;
+  readonly fromName: string | null;
+  readonly fromAddress: string;
+  readonly subject: string;
+  readonly snippet: string;
+  readonly receivedAt: string;
+}
+
 /** `reconnect` when the token is refused or lacks the scope: the person has to link Gmail again. */
 export class GmailError extends Error {
   constructor(
@@ -46,6 +57,7 @@ interface FullMessage {
   readonly threadId: string;
   readonly labelIds?: ReadonlyArray<string>;
   readonly internalDate?: string;
+  readonly snippet?: string;
   readonly payload?: Part;
 }
 
@@ -116,6 +128,18 @@ export interface GmailReader {
     readonly cursor: string | null;
     readonly limit: number;
   }) => Promise<{ readonly messages: ReadonlyArray<GmailMessage>; readonly cursor: string }>;
+  /**
+   * The newest mail with `label` (`all` is the inbox), a page at a time, as the person would
+   * see it in Gmail. Nothing is kept. `next` is the token for the following page, or null.
+   */
+  readonly list: (input: {
+    readonly token: string;
+    readonly label: string;
+    readonly limit: number;
+    readonly page: string | null;
+  }) => Promise<{ readonly messages: ReadonlyArray<GmailSummary>; readonly next: string | null }>;
+  /** One message with its text, or null when Gmail no longer has it. */
+  readonly get: (token: string, messageId: string) => Promise<GmailMessage | null>;
   /** The person's own labels, plus Starred and Important, by name. */
   readonly labels: (token: string) => Promise<ReadonlyArray<GmailLabel>>;
 }
@@ -144,7 +168,62 @@ export const createGmailReader = (
     return body.historyId;
   };
 
+  const from = (message: FullMessage & { readonly payload: Part }) =>
+    parseFrom(header(message.payload, "from"));
+  const receivedOf = (message: FullMessage) =>
+    new Date(Number(message.internalDate ?? Date.now())).toISOString();
+
   return {
+    list: async ({ token, label, limit, page }) => {
+      const all = label === ALL_MAIL;
+      const skipped = new Set([...SKIPPED_LABELS].filter((l) => l !== label));
+      const query = new URLSearchParams({
+        labelIds: all ? "INBOX" : label,
+        maxResults: String(limit),
+        ...(page === null ? {} : { pageToken: page }),
+      });
+      const found = await get<{
+        messages?: ReadonlyArray<{ id: string }>;
+        nextPageToken?: string;
+      }>(token, `/messages?${query}`);
+      const messages: GmailSummary[] = [];
+      for (const { id } of found?.messages ?? []) {
+        const meta = new URLSearchParams({ format: "metadata" });
+        meta.append("metadataHeaders", "From");
+        meta.append("metadataHeaders", "Subject");
+        const message = await get<FullMessage>(token, `/messages/${id}?${meta}`);
+        // Deleted since the list was made, or filed away from the inbox proper.
+        if (!message?.payload || message.labelIds?.some((l) => skipped.has(l))) continue;
+        const sender = from({ ...message, payload: message.payload });
+        messages.push({
+          messageId: message.id,
+          threadId: message.threadId,
+          fromName: sender.name,
+          fromAddress: sender.address,
+          subject: header(message.payload, "subject"),
+          snippet: message.snippet ?? "",
+          receivedAt: receivedOf(message),
+        });
+      }
+      return { messages, next: found?.nextPageToken ?? null };
+    },
+    get: async (token, messageId) => {
+      const message = await get<FullMessage>(
+        token,
+        `/messages/${encodeURIComponent(messageId)}?format=full`,
+      );
+      if (!message?.payload) return null;
+      const sender = from({ ...message, payload: message.payload });
+      return {
+        messageId: message.id,
+        threadId: message.threadId,
+        fromName: sender.name,
+        fromAddress: sender.address,
+        subject: header(message.payload, "subject"),
+        body: bodyOf(message.payload),
+        receivedAt: receivedOf(message),
+      };
+    },
     labels: async (token) => {
       const body = await get<{
         labels?: ReadonlyArray<{ id: string; name: string; type?: string }>;

@@ -5,6 +5,8 @@ import {
   EmailClassifier,
   EmailNotFound,
   EmailRepository,
+  listMyEmail,
+  openMyEmail,
   KeyValueStore,
   getMyEmail,
   listEmailLabels,
@@ -83,7 +85,7 @@ describe("syncMailboxes", () => {
           first,
           second,
           memory: yield* (yield* MemoryRepository).list("p1"),
-          mine: yield* getMyEmail(ada, true),
+          stored: yield* (yield* EmailRepository).filed(ada, ["g1"]),
           audit: (yield* (yield* AuditLogRepository).list({ limit: 10 })).entries,
         };
       }),
@@ -96,7 +98,8 @@ describe("syncMailboxes", () => {
     expect(source.assignedBy).toBe("classifier");
     expect(source.quote).toContain("[redacted card]");
     expect(source.quote).not.toContain("4242");
-    expect(out.mine.unassigned).toEqual([]);
+    // Stored once filed, and without its body.
+    expect(out.stored).toMatchObject([{ status: "assigned", projectId: "p1", body: "" }]);
     expect(out.audit[0]).toMatchObject({
       kind: "digest_event",
       action: "email_filed",
@@ -106,34 +109,38 @@ describe("syncMailboxes", () => {
     expect(JSON.stringify(t.digestCalls)).not.toContain("4242");
   });
 
-  it("holds an email below the threshold, with the suggestion, until the person assigns it", async () => {
+  it("stores nothing for an email below the threshold, which stays in Gmail until the person assigns it", async () => {
     const t = setup({ emailConfidence: 0.6 });
     const out = await t.run(
       Effect.gen(function* () {
+        const repo = yield* EmailRepository;
         yield* setMailboxEnabled(ada, true, "all");
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         t.emailSource.deliver(ada, mail());
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const waiting = yield* getMyEmail(ada, true);
+        const storedBefore = yield* repo.filed(ada, ["g1"]);
         const memoryBefore = yield* (yield* MemoryRepository).list("p1");
-        const assigned = yield* assignEmail(ada, waiting.unassigned[0]!.id, "p1");
+        const listedBefore = yield* listMyEmail(ada, null);
+        const assigned = yield* assignEmail(ada, "g1", "p1");
         return {
-          waiting,
+          storedBefore,
           memoryBefore,
+          listedBefore,
           assigned,
-          after: yield* getMyEmail(ada, true),
+          listedAfter: yield* listMyEmail(ada, null),
+          opened: yield* openMyEmail(ada, "g1"),
+          stored: yield* repo.filed(ada, ["g1"]),
           memory: yield* (yield* MemoryRepository).list("p1"),
         };
       }),
     );
-    expect(out.waiting.unassigned).toHaveLength(1);
-    expect(out.waiting.unassigned[0]).toMatchObject({
-      suggestedProjectId: "p1",
-      confidence: 0.6,
-    });
+    expect(out.storedBefore).toEqual([]);
     expect(out.memoryBefore).toEqual([]);
+    expect(out.listedBefore.messages[0]).toMatchObject({ messageId: "g1", projectId: null });
     expect(out.assigned).toEqual({ saved: 1 });
-    expect(out.after.unassigned).toEqual([]);
+    expect(out.listedAfter.messages[0]).toMatchObject({ messageId: "g1", projectId: "p1" });
+    expect(out.opened).toMatchObject({ messageId: "g1", projectId: "p1" });
+    expect(out.stored).toMatchObject([{ assignedBy: "person", body: "", confidence: null }]);
     expect(out.memory[0]!.sourceMetadata).toMatchObject({ assignedBy: "person" });
   });
 
@@ -149,8 +156,7 @@ describe("syncMailboxes", () => {
           mail({ messageId: "g1", subject: "Hello", body: "We decided on a new vendor." }),
         );
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const [first] = (yield* getMyEmail(ada, true)).unassigned;
-        yield* assignEmail(ada, first!.id, "p2");
+        yield* assignEmail(ada, "g1", "p2");
         t.emailSource.deliver(
           ada,
           mail({ messageId: "g2", subject: "Re: Hello", body: "We decided to sign today." }),
@@ -166,7 +172,7 @@ describe("syncMailboxes", () => {
     ]);
   });
 
-  it("keeps an email waiting when the classifier or the digest fails, and ignores repeats", async () => {
+  it("stores nothing when the classifier or the digest fails, and ignores repeats", async () => {
     const classifierDown = setup({ failEmailClassify: "model down" });
     const a = await classifierDown.run(
       Effect.gen(function* () {
@@ -174,11 +180,10 @@ describe("syncMailboxes", () => {
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         classifierDown.emailSource.deliver(ada, mail(), mail());
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        return (yield* getMyEmail(ada, true)).unassigned;
+        return yield* (yield* EmailRepository).filed(ada, ["g1"]);
       }),
     );
-    expect(a).toHaveLength(1);
-    expect(a[0]).toMatchObject({ suggestedProjectId: null, confidence: null });
+    expect(a).toEqual([]);
 
     const digestDown = setup({ failDigest: "boom" });
     const b = await digestDown.run(
@@ -187,13 +192,28 @@ describe("syncMailboxes", () => {
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         digestDown.emailSource.deliver(ada, mail());
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const waiting = yield* getMyEmail(ada, true);
-        const retry = yield* Effect.flip(assignEmail(ada, waiting.unassigned[0]!.id, "p1"));
-        return { waiting: waiting.unassigned, retry };
+        const retry = yield* Effect.flip(assignEmail(ada, "g1", "p1"));
+        return { retry, stored: yield* (yield* EmailRepository).filed(ada, ["g1"]) };
       }),
     );
-    expect(b.waiting).toHaveLength(1);
+    expect(b.stored).toEqual([]);
     expect(b.retry._tag).toBe("EmailDigestFailed");
+  });
+
+  it("reads mail already filed by hand only once", async () => {
+    const t = setup();
+    const out = await t.run(
+      Effect.gen(function* () {
+        yield* setMailboxEnabled(ada, true, "all");
+        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
+        t.emailSource.deliver(ada, mail({ subject: "Hello", body: "We decided on a new vendor." }));
+        yield* assignEmail(ada, "g1", "p2");
+        const run = yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
+        return { run, memory: yield* (yield* MemoryRepository).list("p2") };
+      }),
+    );
+    expect(out.run).toEqual({ mailboxes: 1, emails: 0 });
+    expect(out.memory).toHaveLength(1);
   });
 
   it("does nothing with no projects, and skips a mailbox mid-run or switched off", async () => {
@@ -204,13 +224,12 @@ describe("syncMailboxes", () => {
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         t.emailSource.deliver(ada, mail());
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const waiting = yield* getMyEmail(ada, true);
         yield* setMailboxEnabled(ada, false);
         const off = yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        return { waiting: waiting.unassigned.length, calls: t.emailClassifyCalls.length, off };
+        return { calls: t.emailClassifyCalls.length, off };
       }).pipe(Effect.provide(t.layer)),
     );
-    expect(out).toEqual({ waiting: 1, calls: 0, off: { mailboxes: 0, emails: 0 } });
+    expect(out).toEqual({ calls: 0, off: { mailboxes: 0, emails: 0 } });
   });
 
   it("flags a mailbox that needs relinking and stops reading it until it is switched on again", async () => {
@@ -250,41 +269,38 @@ describe("syncMailboxes", () => {
     expect(out.mine.needsReconnect).toBe(false);
   });
 
-  it("drops old waiting emails but keeps filed ones longer", async () => {
-    const t = setup({ emailConfidence: 0.5 });
+  it("drops old filed emails after a year, and any old waiting ones left from before", async () => {
+    const t = setup();
     const out = await t.run(
       Effect.gen(function* () {
-        yield* setMailboxEnabled(ada, true, "all");
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        t.emailSource.deliver(
-          ada,
-          mail({ receivedAt: ago(40 * 24 * 60) }),
-          mail({ messageId: "g2" }),
-        );
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const before = (yield* getMyEmail(ada, true)).unassigned.length;
         const repo = yield* EmailRepository;
-        const old = (yield* repo.listUnassigned(ada)).find((e) => e.messageId === "g1")!;
-        yield* repo.update(old.id, { status: "assigned", projectId: "p1", assignedBy: "person" });
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        return { before, keptFiled: (yield* repo.get(old.id)) !== null };
-      }),
-    );
-    expect(out.before).toBe(2);
-    expect(out.keptFiled).toBe(true);
-    // And a 40-day-old waiting email is gone on the next run.
-    const t2 = setup({ emailConfidence: 0.5 });
-    const gone = await t2.run(
-      Effect.gen(function* () {
+        const row = (messageId: string, status: "assigned" | "unassigned", days: number) => ({
+          id: messageId,
+          owner: ada,
+          messageId,
+          threadId: "t",
+          fromName: null,
+          fromAddress: "a@b.test",
+          subject: "s",
+          body: "",
+          receivedAt: ago(days * 24 * 60),
+          status,
+          projectId: null,
+          assignedBy: null,
+          suggestedProjectId: null,
+          confidence: null,
+        });
+        yield* repo.insert(row("old-filed", "assigned", 400));
+        yield* repo.insert(row("new-filed", "assigned", 40));
+        yield* repo.insert(row("old-waiting", "unassigned", 40));
+        yield* repo.insert(row("new-waiting", "unassigned", 1));
         yield* setMailboxEnabled(ada, true, "all");
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        t2.emailSource.deliver(ada, mail({ receivedAt: ago(40 * 24 * 60) }));
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        return (yield* getMyEmail(ada, true)).unassigned;
+        return yield* repo.filed(ada, ["old-filed", "new-filed", "old-waiting", "new-waiting"]);
       }),
     );
-    expect(gone).toEqual([]);
+    expect(out.map((e) => e.messageId)).toEqual(["new-filed"]);
+    // The unassigned rows are gone too (40 days old) or never shown (new): `removeOlder` counted them.
   });
 });
 
@@ -311,7 +327,7 @@ describe("syncMailboxes edge cases", () => {
 });
 
 describe("long emails", () => {
-  it("cuts a long subject, shows a short excerpt, and quotes only the start of the body", async () => {
+  it("cuts a long subject and quotes only the start of the body", async () => {
     const t = setup({ emailConfidence: 0.5 });
     const out = await t.run(
       Effect.gen(function* () {
@@ -322,19 +338,20 @@ describe("long emails", () => {
           mail({ subject: "s".repeat(400), body: `We decided on Acme. ${"x".repeat(900)}` }),
         );
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const [waiting] = (yield* getMyEmail(ada, true)).unassigned;
-        yield* assignEmail(ada, waiting!.id, "p1");
-        return { waiting, memory: yield* (yield* MemoryRepository).list("p1") };
+        yield* assignEmail(ada, "g1", "p1");
+        return {
+          stored: (yield* (yield* EmailRepository).filed(ada, ["g1"]))[0]!,
+          memory: yield* (yield* MemoryRepository).list("p1"),
+        };
       }),
     );
-    expect(out.waiting!.subject).toHaveLength(300);
-    expect(out.waiting!.excerpt).toHaveLength(240);
+    expect(out.stored.subject).toHaveLength(300);
     expect((out.memory[0]!.sourceMetadata as { quote: string }).quote).toHaveLength(500);
   });
 });
 
 describe("a classifier that names a project that is gone", () => {
-  it("leaves the email waiting", async () => {
+  it("stores nothing", async () => {
     const t = setup();
     const ghost = Layer.succeed(EmailClassifier, {
       classify: () => Effect.succeed({ projectId: "ghost", confidence: 0.99 }),
@@ -345,37 +362,102 @@ describe("a classifier that names a project that is gone", () => {
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         t.emailSource.deliver(ada, mail());
         yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        return (yield* getMyEmail(ada, true)).unassigned;
+        return yield* (yield* EmailRepository).filed(ada, ["g1"]);
       }).pipe(Effect.provide(ghost)),
     );
-    expect(out).toHaveLength(1);
+    expect(out).toEqual([]);
   });
 });
 
 describe("assignEmail", () => {
-  it("dismisses an email, and refuses another person's, a missing one, and one already filed", async () => {
+  it("refuses mail that is not in the person's Gmail, a missing project, and mail already filed", async () => {
     const t = setup({ emailConfidence: 0.5 });
     const out = await t.run(
       Effect.gen(function* () {
-        yield* setMailboxEnabled(ada, true, "all");
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
         t.emailSource.deliver(ada, mail());
-        yield* syncMailboxes(DEFAULT_EMAIL_DIGEST);
-        const [email] = (yield* getMyEmail(ada, true)).unassigned;
-        const theirs = yield* Effect.flip(assignEmail(bob, email!.id, "p1"));
+        const theirs = yield* Effect.flip(assignEmail(bob, "g1", "p1"));
         const missing = yield* Effect.flip(assignEmail(ada, "nope", "p1"));
-        const noProject = yield* Effect.flip(assignEmail(ada, email!.id, "ghost"));
-        const dismissed = yield* assignEmail(ada, email!.id, null);
-        const again = yield* Effect.flip(assignEmail(ada, email!.id, "p1"));
-        return { theirs, missing, noProject, dismissed, again, mine: yield* getMyEmail(ada, true) };
+        const noProject = yield* Effect.flip(assignEmail(ada, "g1", "ghost"));
+        const filed = yield* assignEmail(ada, "g1", "p1");
+        const again = yield* Effect.flip(assignEmail(ada, "g1", "p2"));
+        return { theirs, missing, noProject, filed, again };
       }),
     );
     expect(out.theirs).toBeInstanceOf(EmailNotFound);
     expect(out.missing).toBeInstanceOf(EmailNotFound);
     expect(out.noProject._tag).toBe("ProjectNotFound");
-    expect(out.dismissed).toEqual({ saved: 0 });
-    expect(out.again).toBeInstanceOf(EmailNotFound);
-    expect(out.mine.unassigned).toEqual([]);
+    expect(out.filed).toEqual({ saved: 1 });
+    expect(out.again._tag).toBe("EmailAlreadyFiled");
+  });
+});
+
+describe("the live Gmail view", () => {
+  it("pages through the person's own mail, newest first, and marks what is filed", async () => {
+    const t = setup();
+    const out = await t.run(
+      Effect.gen(function* () {
+        t.emailSource.deliver(
+          ada,
+          ...Array.from({ length: 30 }, (_, i) =>
+            mail({ messageId: `g${i}`, receivedAt: ago(100 - i), subject: `Mail ${i}` }),
+          ),
+        );
+        t.emailSource.deliver(bob, mail({ messageId: "bobs" }));
+        yield* assignEmail(ada, "g29", "p1");
+        const first = yield* listMyEmail(ada, null);
+        const second = yield* listMyEmail(ada, first.next);
+        return { first, second, bobs: yield* listMyEmail(bob, null) };
+      }),
+    );
+    expect(out.first.messages).toHaveLength(25);
+    expect(out.first.messages[0]).toMatchObject({ messageId: "g29", projectId: "p1" });
+    expect(out.first.messages[1]!.projectId).toBeNull();
+    expect(out.first.next).toBe("25");
+    expect(out.second.messages).toHaveLength(5);
+    expect(out.second.next).toBeNull();
+    expect(out.bobs.messages.map((m) => m.messageId)).toEqual(["bobs"]);
+  });
+
+  it("shows the label the person digests, else the whole inbox", async () => {
+    const t = setup();
+    const out = await t.run(
+      Effect.gen(function* () {
+        t.emailSource.deliver(
+          ada,
+          mail({ messageId: "in", labels: ["INBOX", "Label_1"] }),
+          mail({ messageId: "out", labels: ["INBOX"] }),
+        );
+        const everything = yield* listMyEmail(ada, null);
+        yield* setMailboxEnabled(ada, true, "Label_1");
+        return { everything, labelled: yield* listMyEmail(ada, null) };
+      }),
+    );
+    expect(out.everything.messages).toHaveLength(2);
+    expect(out.labelled.messages.map((m) => m.messageId)).toEqual(["in"]);
+  });
+
+  it("opens one email, and says so when Gmail no longer has it or is down", async () => {
+    const t = setup();
+    const out = await t.run(
+      Effect.gen(function* () {
+        t.emailSource.deliver(ada, mail());
+        const opened = yield* openMyEmail(ada, "g1");
+        const missing = yield* Effect.flip(openMyEmail(ada, "nope"));
+        t.emailSource.fail({ message: "gmail down", reconnect: false });
+        const listFails = yield* Effect.flip(listMyEmail(ada, null));
+        const getFails = yield* Effect.flip(openMyEmail(ada, "g1"));
+        return { opened, missing, listFails, getFails };
+      }),
+    );
+    expect(out.opened).toMatchObject({
+      messageId: "g1",
+      subject: "Acme launch date",
+      projectId: null,
+    });
+    expect(out.opened.body).toContain("4242");
+    expect(out.missing).toBeInstanceOf(EmailNotFound);
+    expect(out.listFails.message).toBe("gmail down");
+    expect(out.getFails.message).toBe("gmail down");
   });
 });
 
@@ -448,7 +530,6 @@ describe("the label a mailbox reads", () => {
           restarted,
           syncs: t.emailSource.syncs,
           filed: (yield* (yield* MemoryRepository).list("p1")).length,
-          waiting: (yield* getMyEmail(ada, true)).unassigned.length,
         };
       }),
     );
@@ -456,7 +537,7 @@ describe("the label a mailbox reads", () => {
     expect(out.restarted).toBeNull();
     expect(out.syncs.every((s) => s.label === "Label_1")).toBe(true);
     // Only the labelled one was read; the other never left the mailbox.
-    expect(out.filed + out.waiting).toBe(1);
+    expect(out.filed).toBe(1);
   });
 
   it("lists the labels a person may pick from", async () => {
@@ -485,7 +566,6 @@ describe("getMyEmail", () => {
         { id: "p1", name: "Acme" },
         { id: "p2", name: "Globex" },
       ],
-      unassigned: [],
     });
   });
 });

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { EMAIL_DIGEST_AUTHOR, IntentClassifier } from "@project-os/core";
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -56,6 +57,20 @@ const memory = (projectId: string) =>
     Array<{ type: string; title: string; createdBy: string; sourceMetadata: any }>
   >;
 
+/** What the Coordinator keeps of mail: only what was filed, and never its text. */
+const storedEmails = () => {
+  const db = new Database(stack.dbPath, { readonly: true });
+  try {
+    return db
+      .query<{ messageId: string; body: string }, []>(
+        "SELECT message_id AS messageId, body FROM emails ORDER BY message_id",
+      )
+      .all();
+  } finally {
+    db.close();
+  }
+};
+
 const start = async (options: { confidence?: number } = {}) => {
   stack = await startStack({ classifier, connections: true, email: options });
   const acme = await stack.linkChannel(CHANNEL);
@@ -71,7 +86,7 @@ describe("email digest", () => {
 
     // Switched off until the member says so.
     const before = await call(token, "GET", "/me/email");
-    expect(before.body).toMatchObject({ available: true, enabled: false, unassigned: [] });
+    expect(before.body).toMatchObject({ available: true, enabled: false });
     expect(before.body.projects.map((p: { name: string }) => p.name).sort()).toEqual([
       "Acme",
       "Globex",
@@ -133,26 +148,49 @@ describe("email digest", () => {
     expect(everything).not.toMatch(/4242|hunter2/);
     expect(everything).toContain("[redacted card]");
 
-    const waiting = await call(token, "GET", "/me/email");
-    expect(waiting.body.unassigned).toHaveLength(1);
-    expect(waiting.body.unassigned[0]).toMatchObject({
+    // The member's own Gmail, read live: the promotion is not in it, and m1 says where it went.
+    const live = await call(token, "GET", "/me/email/messages");
+    expect(live.body.messages.map((m: { messageId: string }) => m.messageId)).toEqual([
+      "m3",
+      "m1",
+      "old",
+    ]);
+    expect(live.body.messages[0]).toMatchObject({
       fromAddress: "vendor@x.test",
       subject: "Hello",
+      projectId: null,
     });
+    expect(live.body.messages[1]).toMatchObject({ messageId: "m1", projectId: acme });
     expect(await memory(globex)).toEqual([]);
+    // Only what was filed is stored, and without its text.
+    expect(storedEmails()).toEqual([{ messageId: "m1", body: "" }]);
+
+    // Opening an email reads it from Gmail again.
+    const opened = await call(token, "GET", "/me/email/messages/m3");
+    expect(opened.body).toMatchObject({ messageId: "m3", body: "We decided to change the price." });
+    expect((await call(token, "GET", "/me/email/messages/nope")).status).toBe(404);
 
     // The member files it under Globex, by hand.
-    const emailId = waiting.body.unassigned[0].id as string;
     expect(
-      (await call(token, "POST", `/me/email/${emailId}/assign`, { projectId: globex })).body,
+      (await call(token, "POST", "/me/email/messages/m3/assign", { projectId: globex })).body,
     ).toEqual({
       saved: 1,
     });
     expect((await memory(globex))[0]!.sourceMetadata).toMatchObject({ assignedBy: "person" });
-    expect((await call(token, "GET", "/me/email")).body.unassigned).toEqual([]);
-    // Filing twice, or filing someone else's, is a 404.
+    expect((await call(token, "GET", "/me/email/messages/m3")).body).toMatchObject({
+      projectId: globex,
+    });
     expect(
-      (await call(token, "POST", `/me/email/${emailId}/assign`, { projectId: globex })).status,
+      storedEmails()
+        .map((e) => e.messageId)
+        .sort(),
+    ).toEqual(["m1", "m3"]);
+    // Filing twice is a conflict; mail that isn't in the mailbox is a 404.
+    expect(
+      (await call(token, "POST", "/me/email/messages/m3/assign", { projectId: globex })).status,
+    ).toBe(409);
+    expect(
+      (await call(token, "POST", "/me/email/messages/nope/assign", { projectId: globex })).status,
     ).toBe(404);
 
     // It learned: the next email from that sender goes to Globex on its own.
@@ -271,7 +309,7 @@ describe("email digest", () => {
     expect(await memory(acme)).toHaveLength(2);
   });
 
-  it("holds a match below 90% for the member, with the suggestion", async () => {
+  it("stores nothing for a match below 90%, which the member can still file from their mail", async () => {
     const { acme } = await start({ confidence: 0.7 });
     const token = await signInAsAda();
     await call(token, "POST", "/me/email/enabled", { enabled: true, label: "all" });
@@ -285,14 +323,31 @@ describe("email digest", () => {
     await stack.email!.runDigest();
 
     expect(await memory(acme)).toEqual([]);
-    const waiting = (await call(token, "GET", "/me/email")).body.unassigned;
-    expect(waiting).toHaveLength(1);
-    expect(waiting[0]).toMatchObject({ suggestedProjectId: acme, confidence: 0.7 });
-    // Dismissing drops it without saving anything.
+    expect(storedEmails()).toEqual([]);
+    const live = (await call(token, "GET", "/me/email/messages")).body.messages;
+    expect(live).toMatchObject([{ messageId: "m1", projectId: null }]);
     expect(
-      (await call(token, "POST", `/me/email/${waiting[0].id}/assign`, { projectId: null })).body,
-    ).toEqual({ saved: 0 });
-    expect((await call(token, "GET", "/me/email")).body.unassigned).toEqual([]);
+      (await call(token, "POST", "/me/email/messages/m1/assign", { projectId: acme })).body,
+    ).toEqual({ saved: 1 });
+    expect(storedEmails()).toEqual([{ messageId: "m1", body: "" }]);
+  });
+
+  it("pages through the member's mail without reading the digest's label", async () => {
+    await start();
+    const token = await signInAsAda();
+    for (let i = 0; i < 30; i++) {
+      stack.email!.deliver({ id: `p${i}`, from: "a@b.test", subject: `Mail ${i}`, body: "hi" });
+    }
+    // Not switched on: the live view still reads the member's own Gmail.
+    const first = (await call(token, "GET", "/me/email/messages")).body;
+    expect(first.messages).toHaveLength(25);
+    expect(first.messages[0].messageId).toBe("p29");
+    const second = (
+      await call(token, "GET", `/me/email/messages?page=${encodeURIComponent(first.next)}`)
+    ).body;
+    expect(second.messages).toHaveLength(5);
+    expect(second.next).toBeNull();
+    expect(storedEmails()).toEqual([]);
   });
 
   it("asks for a reconnect when the Google link has no Gmail access, and keeps other people out", async () => {
@@ -307,8 +362,18 @@ describe("email digest", () => {
       needsReconnect: true,
     });
     expect(stack.email!.gmailCalls).toEqual([]);
+    // The live view can't read it either, and says so rather than showing nothing.
+    expect((await call(token, "GET", "/me/email/messages")).status).toBe(502);
+    expect((await call(token, "GET", "/me/email/messages/m1")).status).toBe(502);
 
     // The operator has no channel identity, so no mailbox.
+    for (const path of ["/me/email/messages", "/me/email/messages/m1"]) {
+      expect((await call(stack.operatorToken, "GET", path)).status).toBe(403);
+    }
+    expect(
+      (await call(stack.operatorToken, "POST", "/me/email/messages/m1/assign", { projectId: "p" }))
+        .status,
+    ).toBe(403);
     const operator = await call(stack.operatorToken, "POST", "/me/email/enabled", {
       enabled: true,
     });
