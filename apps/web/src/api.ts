@@ -6,6 +6,8 @@ import {
   type AuditKind,
   type CreateSharedAccount,
   EmailLabels,
+  EmailMessage,
+  EmailPage,
   KbChangeWithRevisions,
   KbLogEntry,
   KbPage,
@@ -229,8 +231,14 @@ export const makeApi = (
           ...(createTasks !== undefined && { createTasks }),
         },
       }),
-    assignEmail: (emailId: string, projectId: string | null) =>
-      send(`/me/email/${id(emailId)}/assign`, Schema.Struct({ saved: Schema.Number }), {
+    myEmailMessages: (page: string | null) =>
+      get(
+        `/me/email/messages${page === null ? "" : `?page=${encodeURIComponent(page)}`}`,
+        EmailPage,
+      ),
+    myEmailMessage: (messageId: string) => get(`/me/email/messages/${id(messageId)}`, EmailMessage),
+    assignEmail: (messageId: string, projectId: string) =>
+      send(`/me/email/messages/${id(messageId)}/assign`, Schema.Struct({ saved: Schema.Number }), {
         method: "POST",
         json: { projectId },
       }),

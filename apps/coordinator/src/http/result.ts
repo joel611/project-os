@@ -24,6 +24,7 @@ const STATUS = {
   InvalidTransition: 409,
   RunNotFound: 404,
   EmailNotFound: 404,
+  EmailAlreadyFiled: 409,
   EmailDigestFailed: 502,
   EmailLabelRequired: 400,
   EmailSourceError: 502,

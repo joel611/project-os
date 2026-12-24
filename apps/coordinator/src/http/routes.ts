@@ -27,8 +27,10 @@ import {
   addSkillsToSet,
   answerScopePrompt,
   assignEmail,
+  openMyEmail,
   getMyEmail,
   listEmailLabels,
+  listMyEmail,
   setMailboxEnabled,
   audit,
   browseSkillSource,
@@ -482,16 +484,43 @@ export const httpRoutes = ({
         }
         return reply(set, toResult(listEmailLabels(person)));
       })
-      .post("/me/email/:id/assign", async ({ request, params, body, set }) => {
+      .get("/me/email/messages", async ({ request, query, set }) => {
         const person = await access.personOf(await access.caller(request));
-        const parsed = decodeBody(AssignEmail, body);
-        if (!person || !parsed) {
-          set.status = !person ? 403 : 400;
+        if (!emailDigest || !person) {
+          set.status = !emailDigest ? 501 : 403;
           return {
-            error: !person ? "No mailbox for this account" : "projectId is a project id or null",
+            error: !emailDigest ? "Email is not turned on here" : "No mailbox for this account",
           };
         }
-        return reply(set, toResult(assignEmail(person, params.id, parsed.projectId, inbound)));
+        return reply(set, toResult(listMyEmail(person, query.page ?? null)));
+      })
+      .get("/me/email/messages/:messageId", async ({ request, params, set }) => {
+        const person = await access.personOf(await access.caller(request));
+        if (!emailDigest || !person) {
+          set.status = !emailDigest ? 501 : 403;
+          return {
+            error: !emailDigest ? "Email is not turned on here" : "No mailbox for this account",
+          };
+        }
+        return reply(set, toResult(openMyEmail(person, params.messageId)));
+      })
+      .post("/me/email/messages/:messageId/assign", async ({ request, params, body, set }) => {
+        const person = await access.personOf(await access.caller(request));
+        const parsed = decodeBody(AssignEmail, body);
+        if (!emailDigest || !person || !parsed) {
+          set.status = !emailDigest ? 501 : !person ? 403 : 400;
+          return {
+            error: !emailDigest
+              ? "Email is not turned on here"
+              : !person
+                ? "No mailbox for this account"
+                : "projectId is a project id",
+          };
+        }
+        return reply(
+          set,
+          toResult(assignEmail(person, params.messageId, parsed.projectId, inbound)),
+        );
       })
       .get("/me/mcp", async ({ request, set }) => {
         if (!mcpConnection) {

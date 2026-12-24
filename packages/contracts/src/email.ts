@@ -68,7 +68,7 @@ export const EmailDigestSource = Schema.Struct({
 export type EmailDigestSource = typeof EmailDigestSource.Type;
 export const isEmailDigestSource = Schema.is(EmailDigestSource);
 
-/** `GET /me/email`: whether the person's mailbox is read, and the emails waiting for a project. */
+/** `GET /me/email`: whether the person's mailbox is read, and what they may file mail under. */
 export const MyEmail = Schema.Struct({
   /** Email indexing is set up on this Coordinator (Google client with the Gmail scope). */
   available: Schema.Boolean,
@@ -82,20 +82,42 @@ export const MyEmail = Schema.Struct({
   createTasks: Schema.Boolean,
   /** Projects an email can be filed under: a member may not list projects, so they come here. */
   projects: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-  unassigned: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      fromName: Schema.NullOr(Schema.String),
-      fromAddress: Schema.String,
-      subject: Schema.String,
-      excerpt: Schema.String,
-      receivedAt: Timestamp,
-      suggestedProjectId: Schema.NullOr(Schema.String),
-      confidence: Schema.NullOr(Schema.Finite),
-    }),
-  ),
 });
 export type MyEmail = typeof MyEmail.Type;
+
+/** One line of the person's own Gmail, read live. `projectId` is set once it is filed. */
+export const EmailSummary = Schema.Struct({
+  messageId: Schema.String,
+  threadId: Schema.String,
+  fromName: Schema.NullOr(Schema.String),
+  fromAddress: Schema.String,
+  subject: Schema.String,
+  snippet: Schema.String,
+  receivedAt: Timestamp,
+  projectId: Schema.NullOr(Schema.String),
+});
+export type EmailSummary = typeof EmailSummary.Type;
+
+/** `GET /me/email/messages`: a page of the person's Gmail, newest first. */
+export const EmailPage = Schema.Struct({
+  messages: Schema.Array(EmailSummary),
+  /** Pass it as `page` for the next page; null at the end. */
+  next: Schema.NullOr(Schema.String),
+});
+export type EmailPage = typeof EmailPage.Type;
+
+/** `GET /me/email/messages/:messageId`: one email, opened live from Gmail. */
+export const EmailMessage = Schema.Struct({
+  messageId: Schema.String,
+  threadId: Schema.String,
+  fromName: Schema.NullOr(Schema.String),
+  fromAddress: Schema.String,
+  subject: Schema.String,
+  body: Schema.String,
+  receivedAt: Timestamp,
+  projectId: Schema.NullOr(Schema.String),
+});
+export type EmailMessage = typeof EmailMessage.Type;
 
 export const SetMyEmailEnabled = Schema.Struct({
   enabled: Schema.Boolean,
@@ -106,7 +128,7 @@ export const SetMyEmailEnabled = Schema.Struct({
 });
 export const EmailLabels = Schema.Array(EmailLabel);
 export const AssignEmail = Schema.Struct({
-  /** A project id, or null to dismiss the email. */
-  projectId: Schema.NullOr(Schema.NonEmptyString),
+  /** The project the email is filed under. */
+  projectId: Schema.NonEmptyString,
 });
 export type AssignEmail = typeof AssignEmail.Type;

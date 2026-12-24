@@ -370,9 +370,23 @@ export const startStack = async (options: {
               ],
             });
           }
-          const m = gmailMessages.find((x) => pathname.endsWith(`/messages/${x.id}`))!;
+          if (pathname.endsWith("/messages")) {
+            const params = new URL(req.url).searchParams;
+            const offset = Number(params.get("pageToken") ?? 0);
+            const limit = Number(params.get("maxResults"));
+            const shown = gmailMessages
+              .filter((m) => (m.labels ?? ["INBOX"]).includes(params.get("labelIds")!))
+              .toReversed();
+            return Response.json({
+              messages: shown.slice(offset, offset + limit).map((m) => ({ id: m.id })),
+              ...(offset + limit < shown.length && { nextPageToken: String(offset + limit) }),
+            });
+          }
+          const m = gmailMessages.find((x) => pathname.endsWith(`/messages/${x.id}`));
+          if (!m) return new Response("", { status: 404 });
           return Response.json({
             id: m.id,
+            snippet: m.body.slice(0, 100),
             threadId: `t-${m.id}`,
             labelIds: m.labels ?? ["INBOX"],
             internalDate: String(Date.now()),

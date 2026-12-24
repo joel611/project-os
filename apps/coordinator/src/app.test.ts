@@ -138,7 +138,6 @@ describe("coordinator app", () => {
       expect(await (await call(off, "/me/email", { token: "ada" })).json()).toMatchObject({
         available: false,
         enabled: false,
-        unassigned: [],
       });
       const refused = await call(off, "/me/email/enabled", {
         method: "POST",
@@ -173,10 +172,19 @@ describe("coordinator app", () => {
       expect((await call(off, "/me/email/labels", { token: "ada" })).status).toBe(501);
       expect((await call(app, "/me/email/labels", { token: "op" })).status).toBe(403);
 
-      const assign = (token: string, body: unknown) =>
-        call(app, "/me/email/e1/assign", { method: "POST", token, body });
+      const assign = (token: string, body: unknown, on = app) =>
+        call(on, "/me/email/messages/e1/assign", { method: "POST", token, body });
+      // Her mailbox is empty: there is no such email to file or open.
       expect((await assign("ada", { projectId: "p1" })).status).toBe(404);
       expect((await assign("ada", { projectId: 5 })).status).toBe(400);
+      expect((await assign("ada", { projectId: "p1" }, off)).status).toBe(501);
+      for (const path of ["/me/email/messages", "/me/email/messages/e1"]) {
+        expect((await call(app, path, { token: "ada" })).status).toBe(
+          path.endsWith("s") ? 200 : 404,
+        );
+        expect((await call(off, path, { token: "ada" })).status).toBe(501);
+        expect((await call(app, path, { token: "op" })).status).toBe(403);
+      }
       // An operator with no channel identity has no mailbox to switch on or file from.
       expect(await (await call(app, "/me/email", { token: "op" })).json()).toMatchObject({
         available: false,
@@ -187,7 +195,7 @@ describe("coordinator app", () => {
         body: { enabled: true, label: "all" },
       });
       expect(noPerson.status).toBe(403);
-      expect((await assign("op", { projectId: null })).status).toBe(403);
+      expect((await assign("op", { projectId: "p1" })).status).toBe(403);
       expect((await call(app, "/me/email", { token: "eve" })).status).toBe(403);
     });
 

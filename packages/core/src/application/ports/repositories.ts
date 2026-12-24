@@ -395,20 +395,13 @@ export class EmailRepository extends Context.Service<
     readonly saveMailbox: (mailbox: Mailbox) => Effect.Effect<void>;
     /** Mailboxes that are switched on. */
     readonly enabledMailboxes: Effect.Effect<ReadonlyArray<Mailbox>>;
-    /** Stores an email; false when the owner already has one with that `messageId`. */
-    readonly insert: (email: EmailItem) => Effect.Effect<boolean>;
-    readonly get: (id: string) => Effect.Effect<EmailItem | null>;
-    readonly update: (
-      id: string,
-      patch: Partial<
-        Pick<
-          EmailItem,
-          "status" | "projectId" | "assignedBy" | "body" | "suggestedProjectId" | "confidence"
-        >
-      >,
-    ) => Effect.Effect<void>;
-    /** The owner's emails still waiting for a project, newest first. */
-    readonly listUnassigned: (owner: Requester) => Effect.Effect<ReadonlyArray<EmailItem>>;
+    /** Stores a filed email. Mail is stored only once it is filed under a project. */
+    readonly insert: (email: EmailItem) => Effect.Effect<void>;
+    /** The owner's filed emails among these Gmail message ids. */
+    readonly filed: (
+      owner: Requester,
+      messageIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<EmailItem>>;
     /** Emails people filed by hand, newest first: what the classifier learns from. */
     readonly examples: (limit: number) => Effect.Effect<ReadonlyArray<EmailItem>>;
     /** Drops waiting and dismissed emails received before `waitingBefore`, filed ones before `filedBefore`. */

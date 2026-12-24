@@ -124,7 +124,6 @@ describe("makeApi", () => {
       lastSyncAt: null,
       createTasks: false,
       projects: [{ id: "p1", name: "Acme" }],
-      unassigned: [],
     };
     const connection = { url: "https://c.example/mcp", clientId: "client-1" };
     const mcp = respond(200, connection);
@@ -148,7 +147,25 @@ describe("makeApi", () => {
     expect(labels.calls).toEqual(["/api/me/email/labels"]);
     const assigned = respond(200, { saved: 2 });
     expect(await assigned.api.assignEmail("e 1", "p1")).toEqual({ saved: 2 });
-    expect(assigned.calls).toEqual(["/api/me/email/e%201/assign"]);
+    expect(assigned.calls).toEqual(["/api/me/email/messages/e%201/assign"]);
+    const mail = {
+      messageId: "m1",
+      threadId: "t1",
+      fromName: null,
+      fromAddress: "a@b.test",
+      subject: "Hi",
+      receivedAt: "2026-12-24T00:00:00.000Z",
+      projectId: null,
+    };
+    const page = respond(200, { messages: [{ ...mail, snippet: "Hello" }], next: "25" });
+    expect((await page.api.myEmailMessages(null)).next).toBe("25");
+    expect(page.calls).toEqual(["/api/me/email/messages"]);
+    const more = respond(200, { messages: [], next: null });
+    await more.api.myEmailMessages("a b");
+    expect(more.calls).toEqual(["/api/me/email/messages?page=a%20b"]);
+    const opened = respond(200, { ...mail, body: "Hello" });
+    expect((await opened.api.myEmailMessage("m 1")).body).toBe("Hello");
+    expect(opened.calls).toEqual(["/api/me/email/messages/m%201"]);
   });
 
   it("picks the API base from the Coordinator URL, else /api", () => {

@@ -1,8 +1,10 @@
-import type { MyEmail } from "@project-os/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { EmailPage, MyEmail } from "@project-os/contracts";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { api, describeError } from "@/api";
 import { Empty, QueryError } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -16,80 +18,220 @@ import { relativeTime } from "@/model";
 import { useNow } from "@/use-now";
 import { useViewer } from "@/viewer";
 
-type Waiting = MyEmail["unassigned"][number];
+type Summary = EmailPage["messages"][number];
 
 const QUERY_KEY = ["my-email"];
+const MESSAGES_KEY = ["my-email-messages"];
 
-const Row = ({ email, projects }: { email: Waiting; projects: MyEmail["projects"] }) => {
-  const now = useNow();
+/** An email opened, Gmail style: subject, sender, its text read from Gmail now, and filing. */
+const Reader = ({
+  email,
+  projects,
+  onBack,
+}: {
+  email: Summary;
+  projects: MyEmail["projects"];
+  onBack: () => void;
+}) => {
   const qc = useQueryClient();
-  const assign = useMutation({
-    mutationFn: (projectId: string | null) => api.assignEmail(email.id, projectId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEY }),
+  const now = useNow();
+  const message = useQuery({
+    queryKey: ["my-email-message", email.messageId],
+    queryFn: () => api.myEmailMessage(email.messageId),
   });
-  const suggested = projects.find((p) => p.id === email.suggestedProjectId);
+  const assign = useMutation({
+    mutationFn: (projectId: string) => api.assignEmail(email.messageId, projectId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: MESSAGES_KEY });
+      void qc.invalidateQueries({ queryKey: ["my-email-message", email.messageId] });
+    },
+  });
+  const filedUnder = projects.find((p) => p.id === (message.data?.projectId ?? email.projectId));
   return (
-    <li className="flex flex-col gap-3 px-4 py-4 sm:px-6">
-      <div className="flex flex-col gap-1">
+    <article className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-col gap-3 border-b px-4 py-4 sm:px-6">
+        <Button variant="ghost" size="sm" className="-ml-2 w-fit md:hidden" onClick={onBack}>
+          <ArrowLeft /> Back to inbox
+        </Button>
+        <h2 className="text-xl leading-snug font-medium">{email.subject || "(no subject)"}</h2>
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary">
+            {initial(email)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">
+              <span className="font-medium">{email.fromName ?? email.fromAddress}</span>
+              {email.fromName && (
+                <span className="text-muted-foreground"> &lt;{email.fromAddress}&gt;</span>
+              )}
+            </p>
+            <p className="text-[13px] text-muted-foreground">
+              {relativeTime(email.receivedAt, now)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {filedUnder ? (
+            <Badge variant="secondary">Filed under {filedUnder.name}</Badge>
+          ) : (
+            <Select
+              items={projects.map((p) => ({ value: p.id, label: p.name }))}
+              value={null}
+              disabled={assign.isPending}
+              onValueChange={(projectId) => projectId && assign.mutate(projectId)}
+            >
+              <SelectTrigger
+                aria-label={`Assign "${email.subject}" to a project`}
+                className="h-[34px] min-w-44 border-border bg-card text-xs font-medium shadow-card"
+              >
+                <SelectValue placeholder="Assign to project…" />
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false}>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id} className="text-xs">
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {assign.isError && (
+            <span className="text-[13px] text-destructive">{describeError(assign.error)}</span>
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
+        {message.isPending ? (
+          <Skeleton className="h-24" />
+        ) : message.isError ? (
+          <QueryError error={message.error} />
+        ) : (
+          <pre className="font-sans text-sm leading-relaxed whitespace-pre-wrap">
+            {message.data.body || "(no text)"}
+          </pre>
+        )}
+      </div>
+    </article>
+  );
+};
+
+const initial = (e: Pick<Summary, "fromName" | "fromAddress">) =>
+  (e.fromName ?? e.fromAddress).trim().charAt(0).toUpperCase() || "?";
+
+/** One line of the inbox: sender, subject and the start of the text, like Gmail's list. */
+const Row = ({
+  email,
+  projects,
+  selected,
+  onSelect,
+}: {
+  email: Summary;
+  projects: MyEmail["projects"];
+  selected: boolean;
+  onSelect: () => void;
+}) => {
+  const now = useNow();
+  const filedUnder = projects.find((p) => p.id === email.projectId);
+  return (
+    <li>
+      <button
+        type="button"
+        aria-current={selected}
+        onClick={onSelect}
+        className={`flex w-full flex-col gap-0.5 border-l-2 px-4 py-3 text-left hover:bg-muted/60 ${
+          selected ? "border-primary bg-muted/60" : "border-transparent"
+        }`}
+      >
         <div className="flex items-baseline justify-between gap-3">
-          <p className="truncate font-medium">{email.subject || "(no subject)"}</p>
-          <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
+          <p className="truncate text-sm font-semibold">{email.fromName ?? email.fromAddress}</p>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {relativeTime(email.receivedAt, now)}
           </span>
         </div>
+        <p className="truncate text-sm">{email.subject || "(no subject)"}</p>
         <p className="truncate text-[13px] text-muted-foreground">
-          {email.fromName ? `${email.fromName} · ` : ""}
-          {email.fromAddress}
+          {filedUnder && <span className="font-medium text-primary">{filedUnder.name} · </span>}
+          {email.snippet}
         </p>
-        {email.excerpt !== "" && (
-          <p className="line-clamp-2 text-[13px] text-muted-foreground">{email.excerpt}</p>
-        )}
+      </button>
+    </li>
+  );
+};
+
+/**
+ * The person's own Gmail, read live, laid out like Gmail: a list on the left and the open email
+ * on the right (one at a time on a phone). Nothing is kept until they file an email.
+ */
+const Inbox = ({ projects }: { projects: MyEmail["projects"] }) => {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const pages = useInfiniteQuery({
+    queryKey: MESSAGES_KEY,
+    queryFn: ({ pageParam }) => api.myEmailMessages(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    retry: false,
+  });
+  if (pages.isPending) return <Skeleton className="h-40" />;
+  if (pages.isError) {
+    return (
+      <div className="flex flex-col gap-2">
+        <QueryError error={pages.error} />
+        <p className="px-2 text-[13px] text-muted-foreground">
+          If Gmail refused access, run <code className="text-xs">/connect google</code> in Discord
+          to link it again.
+        </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          items={projects.map((p) => ({ value: p.id, label: p.name }))}
-          value={null}
-          disabled={assign.isPending}
-          onValueChange={(id) => id && assign.mutate(id)}
-        >
-          <SelectTrigger
-            aria-label={`Assign "${email.subject}" to a project`}
-            className="h-[34px] min-w-44 border-border bg-card text-xs font-medium shadow-card"
-          >
-            <SelectValue placeholder="Assign to project…" />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.id} className="text-xs">
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {suggested && (
+    );
+  }
+  const messages = pages.data.pages.flatMap((p) => p.messages);
+  if (messages.length === 0) {
+    return <Empty title="No mail" hint="Nothing in this part of your Gmail." />;
+  }
+  const open = messages.find((m) => m.messageId === openId);
+  return (
+    <div className="flex h-[36rem] overflow-hidden rounded-xl border bg-card shadow-card">
+      <div
+        className={`min-h-0 w-full flex-col overflow-auto md:flex md:w-[22rem] md:shrink-0 md:border-r ${
+          open ? "hidden" : "flex"
+        }`}
+      >
+        <ul className="divide-y">
+          {messages.map((m) => (
+            <Row
+              key={m.messageId}
+              email={m}
+              projects={projects}
+              selected={m.messageId === openId}
+              onSelect={() => setOpenId(m.messageId)}
+            />
+          ))}
+        </ul>
+        {pages.hasNextPage && (
           <Button
-            variant="outline"
-            size="sm"
-            disabled={assign.isPending}
-            onClick={() => assign.mutate(suggested.id)}
+            variant="ghost"
+            className="m-2"
+            disabled={pages.isFetchingNextPage}
+            onClick={() => void pages.fetchNextPage()}
           >
-            Use {suggested.name}
-            {email.confidence !== null && ` · ${Math.round(email.confidence * 100)}%`}
+            Load older mail
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={assign.isPending}
-          onClick={() => assign.mutate(null)}
-        >
-          Dismiss
-        </Button>
-        {assign.isError && (
-          <span className="text-[13px] text-destructive">{describeError(assign.error)}</span>
+      </div>
+      <div className={`min-w-0 flex-1 flex-col md:flex ${open ? "flex" : "hidden"}`}>
+        {open ? (
+          <Reader
+            key={open.messageId}
+            email={open}
+            projects={projects}
+            onBack={() => setOpenId(null)}
+          />
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            Select an email to read it
+          </div>
         )}
       </div>
-    </li>
+    </div>
   );
 };
 
@@ -117,7 +259,7 @@ const Mailbox = () => {
   });
   if (mail.isPending) return <Skeleton className="h-40" />;
   if (mail.isError) return <QueryError error={mail.error} />;
-  const { enabled, needsReconnect, unassigned, projects, lastSyncAt } = mail.data;
+  const { enabled, needsReconnect, projects, lastSyncAt } = mail.data;
   if (!available) {
     return (
       <Empty
@@ -137,6 +279,10 @@ const Mailbox = () => {
   const changed = picked !== null && picked !== mail.data.label;
   return (
     <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h2 className="px-2 text-xs font-medium tracking-wide text-muted-foreground">Your mail</h2>
+        <Inbox projects={projects} />
+      </section>
       <div className="flex flex-col gap-4 rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -226,30 +372,11 @@ const Mailbox = () => {
           Discord, then turn it off and on again to check.
         </p>
       )}
-      {enabled && !needsLabel && !needsReconnect && unassigned.length === 0 ? (
-        <Empty
-          title="Nothing waiting"
-          hint="Emails the Coordinator is not sure about wait here for you to pick a project."
-        />
-      ) : (
-        unassigned.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h2 className="px-2 text-xs font-medium tracking-wide text-muted-foreground">
-              Waiting for a project · {unassigned.length}
-            </h2>
-            <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-card">
-              {unassigned.map((e) => (
-                <Row key={e.id} email={e} projects={projects} />
-              ))}
-            </ul>
-          </section>
-        )
-      )}
     </div>
   );
 };
 
-/** The signed-in person's mailbox: switch it on, and file the emails the classifier was unsure of. */
+/** The signed-in person's own Gmail, and the digest that reads it into Project Memory. */
 export const EmailView = () => {
   const viewer = useViewer();
   const person = viewer.data?.person;
@@ -258,9 +385,10 @@ export const EmailView = () => {
       <header className="flex flex-col gap-2">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Email</h1>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Your Gmail, read into Project Memory: all mail, or just one label you choose. Emails the
-          Coordinator is at least 90% sure about are filed under their project; the rest wait here
-          for you. Filing one by hand teaches it for next time.
+          Your own Gmail, read when you open this page. Nothing is stored until you file an email
+          under a project, and then only a redacted copy. The digest can also read new mail for you:
+          emails the Coordinator is at least 90% sure about are filed under their project, and
+          filing one by hand teaches it for next time.
         </p>
       </header>
       {viewer.isPending ? (

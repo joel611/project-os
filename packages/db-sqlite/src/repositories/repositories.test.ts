@@ -1462,40 +1462,28 @@ describe("EmailRepository", () => {
     expect(out.enabled).toEqual(["u1"]);
   });
 
-  it("stores each message once per owner, lists waiting mail newest first, and updates", async () => {
+  it("stores each message once per owner and finds the filed ones by Gmail id", async () => {
     const out = await run(
       Effect.gen(function* () {
         const repo = yield* EmailRepository;
-        const first = yield* repo.insert(mailItem());
-        const again = yield* repo.insert(mailItem({ id: "e9" }));
-        yield* repo.insert(mailItem({ id: "e2", messageId: "g2", receivedAt: T2 }));
-        yield* repo.insert(mailItem({ id: "e3", messageId: "g1", owner: bob }));
-        yield* repo.update("e1", { suggestedProjectId: "p1", confidence: 0.5 });
-        const waiting = (yield* repo.listUnassigned(ada)).map((e) => e.id);
-        yield* repo.update("e2", {
-          status: "assigned",
-          projectId: "p1",
-          assignedBy: "person",
-          body: "",
-        });
+        const filed = { status: "assigned", projectId: "p1" } as const;
+        yield* repo.insert(mailItem({ ...filed }));
+        // The same message again is ignored.
+        yield* repo.insert(mailItem({ ...filed, id: "e9" }));
+        yield* repo.insert(mailItem({ ...filed, id: "e2", messageId: "g2", receivedAt: T2 }));
+        yield* repo.insert(mailItem({ ...filed, id: "e3", messageId: "g1", owner: bob }));
+        // Not filed: never offered as filed.
+        yield* repo.insert(mailItem({ id: "e4", messageId: "g3" }));
         return {
-          first,
-          again,
-          waiting,
-          afterAssign: (yield* repo.listUnassigned(ada)).map((e) => e.id),
-          e1: yield* repo.get("e1"),
-          e2: yield* repo.get("e2"),
-          missing: yield* repo.get("nope"),
+          mine: (yield* repo.filed(ada, ["g1", "g2", "g3", "g4"])).map((e) => e.id).sort(),
+          bobs: (yield* repo.filed(bob, ["g1", "g2"])).map((e) => e.id),
+          none: yield* repo.filed(ada, []),
         };
       }),
     );
-    expect(out.first).toBe(true);
-    expect(out.again).toBe(false);
-    expect(out.waiting).toEqual(["e2", "e1"]);
-    expect(out.afterAssign).toEqual(["e1"]);
-    expect(out.e1).toMatchObject({ suggestedProjectId: "p1", confidence: 0.5, owner: ada });
-    expect(out.e2).toMatchObject({ status: "assigned", body: "", assignedBy: "person" });
-    expect(out.missing).toBeNull();
+    expect(out.mine).toEqual(["e1", "e2"]);
+    expect(out.bobs).toEqual(["e3"]);
+    expect(out.none).toEqual([]);
   });
 
   it("offers hand-filed emails as examples and drops old ones by status", async () => {
@@ -1520,16 +1508,13 @@ describe("EmailRepository", () => {
         yield* repo.insert(mailItem({ id: "e5", messageId: "f", receivedAt: T2 }));
         const examples = (yield* repo.examples(10)).map((e) => e.id);
         const removed = yield* repo.removeOlder({ waitingBefore: T1, filedBefore: T0 });
-        const left: string[] = [];
-        for (const id of ["e1", "e2", "e3", "e4", "e5"]) {
-          if (yield* repo.get(id)) left.push(id);
-        }
+        const left = (yield* repo.filed(ada, ["a", "b", "c", "d", "f"])).map((e) => e.id).sort();
         return { examples, removed, left };
       }),
     );
     expect(out.examples).toEqual(["e1"]);
     expect(out.removed).toBe(2);
-    expect(out.left).toEqual(["e1", "e2", "e5"]);
+    expect(out.left).toEqual(["e1", "e2"]);
   });
 });
 
