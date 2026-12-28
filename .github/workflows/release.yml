@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   release:
+    # Copies of this repo take their versions and tags from here.
+    if: github.repository == 'joel611/project-os'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

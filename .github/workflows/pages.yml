@@ -46,7 +46,8 @@ jobs:
           path: apps/site/.vitepress/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    # Only the source repo publishes the site; copies still build it to check links.
+    if: github.repository == 'joel611/project-os' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
