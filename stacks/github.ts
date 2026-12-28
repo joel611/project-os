@@ -3,7 +3,9 @@
 //
 //   alchemy profile create admin
 //   alchemy profile edit --profile admin --add Cloudflare   # pick "API Token or API Key"
-//   alchemy deploy --config stacks/github.ts --profile admin
+//   GITHUB_REPOSITORY=<owner>/<name> alchemy deploy --config stacks/github.ts --profile admin
+//
+// GITHUB_REPOSITORY has no default, so a copy of this repo can't write its token to another one.
 //
 // The admin credential (Global API Key, or a token with User > API Tokens > Write and
 // Account > API Tokens > Write) is root: use it only here. OAuth cannot manage API tokens.
@@ -11,12 +13,10 @@
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as GitHub from "@alchemy.run/github";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-
-const owner = "joel611";
-const repository = "project-os";
 
 export default Alchemy.Stack(
   "github",
@@ -26,6 +26,12 @@ export default Alchemy.Stack(
     state: Cloudflare.state(),
   },
   Effect.gen(function* () {
+    const target = yield* Config.NonEmptyString("GITHUB_REPOSITORY");
+    const [owner, repository, ...rest] = target.split("/");
+    if (!owner || !repository || rest.length > 0) {
+      return yield* Effect.die(new Error(`GITHUB_REPOSITORY must be owner/name, got "${target}"`));
+    }
+
     // Resolved from the profile in use, so no CLOUDFLARE_ACCOUNT_ID env var is needed.
     const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
 

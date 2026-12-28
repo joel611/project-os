@@ -33,7 +33,7 @@ The split reply endpoint has no authentication. Keep it on a private network or 
 
 ## First-time setup
 
-1. Log in once: `bunx alchemy profile edit --add Cloudflare` (OAuth or an API token). In CI, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` instead.
+1. Log in once: `bunx alchemy profile edit --add Cloudflare` (OAuth or an API token). In CI, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` instead. `stacks/github.ts` creates that token and stores both as GitHub Actions secrets in the repo named by `GITHUB_REPOSITORY` (`owner/name`, required).
 2. Alchemy keeps state in a small `alchemy-state-store` Worker on the same account (`Cloudflare.state()`), so laptops and CI see the same deploys. The first deploy creates it.
 3. Put values in `.env` (or a file passed with `--env-file`). The same keys as `.env.example` apply.
 
